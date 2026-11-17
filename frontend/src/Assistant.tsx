@@ -357,7 +357,8 @@ function DraftCard({
       <div className="draft-body">
         <strong>
           {String(
-            payload.description ||
+            (draft.action === "reversal" && payload.original_description) ||
+              payload.description ||
               payload.party ||
               payload.product ||
               payload.statement_description ||
@@ -365,8 +366,30 @@ function DraftCard({
           )}
         </strong>
         <span className="muted small">
-          {String(payload.date || payload.statement_date)} · {String(payload.kind || draft.action)}
+          {String(payload.date || payload.reversal_date || payload.statement_date)} · {String(payload.kind || draft.action)}
         </span>
+        {draft.action === "reversal" && (
+          <>
+            <div className="draft-line">
+              <span>Reverses voucher</span>
+              <strong>
+                {String(payload.voucher_number)}
+                <small>
+                  {String(payload.original_date)} · {currency(String(payload.amount))}
+                </small>
+              </strong>
+            </div>
+            {(payload.settlements as { invoice_number: string; party: string; amount: string }[] || []).map((item) => (
+              <div className="draft-line" key={item.invoice_number}>
+                <span>Payment reopened · {item.invoice_number} · {item.party}</span>
+                <strong>{currency(item.amount)}</strong>
+              </div>
+            ))}
+          </>
+        )}
+        {draft.action === "reversal" && (
+          <span className="muted small">Reversal entry</span>
+        )}
         {lines.map((line, index) => (
           <div className="draft-line" key={index}>
             <span>{line.account}</span>
@@ -532,6 +555,8 @@ function DraftCard({
                 ? "Confirm match"
                 : draft.action === "statement_entry"
                   ? "Record & match"
+                : draft.action === "reversal"
+                  ? "Confirm reversal"
                 : draft.action === "settlement"
                   ? payload.kind === "sale"
                     ? "Confirm receipt"

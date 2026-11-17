@@ -592,6 +592,59 @@ def reverse_voucher(db, user, voucher_id, reversal_date):
     return reversal
 
 
+def validate_voucher_reversal(db, user, voucher_id, reversal_date):
+    write_access(user)
+    original = db.scalar(
+        select(Voucher).where(
+            Voucher.id == voucher_id,
+            Voucher.company_id == user.company_id,
+        )
+    )
+    if not original:
+        fail("Voucher not found.", 404)
+    if original.reverses_id or db.scalar(
+        select(Voucher).where(
+            Voucher.company_id == user.company_id,
+            Voucher.reverses_id == original.id,
+        )
+    ):
+        fail("This voucher is a reversal or has already been reversed.")
+    if original.kind == "stock":
+        fail(
+            "Inventory vouchers must be corrected with a new stock movement so quantity and valuation stay aligned."
+        )
+    if db.scalar(
+        select(InvoiceAdjustment.id).where(InvoiceAdjustment.voucher_id == original.id)
+    ):
+        fail("Invoice adjustment notes must be corrected with a new adjustment note.")
+    if db.scalar(select(Invoice.id).where(Invoice.voucher_id == original.id)):
+        fail("Invoice postings must be corrected with an invoice adjustment note.")
+    validate_date(db, user, reversal_date)
+    if reversal_date < original.date:
+        fail("Reversal cannot predate the original voucher.")
+    settlements = list(db.scalars(
+        select(Settlement).where(
+            Settlement.voucher_id == original.id,
+            Settlement.reversed_by_id.is_(None),
+        )
+    ))
+    totals = {}
+    for settlement in settlements:
+        totals[settlement.invoice_id] = (
+            totals.get(settlement.invoice_id, ZERO) + settlement.amount
+        )
+    for invoice_id, total in totals.items():
+        invoice = db.scalar(
+            select(Invoice).where(
+                Invoice.id == invoice_id,
+                Invoice.company_id == user.company_id,
+            )
+        )
+        if not invoice or invoice.paid < total:
+            fail("The invoice payment balance is inconsistent; reversal was stopped.", 409)
+    return original
+
+
 def balances(db, user, start=None, end=None):
     query = (
         select(Entry.account_id, func.sum(Entry.debit), func.sum(Entry.credit))

@@ -43,6 +43,11 @@ class VoucherInput(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
 
 
+class VoucherReversalInput(BaseModel):
+    voucher_id: str
+    reversal_date: date
+
+
 class ItemInput(BaseModel):
     product_id: str | None = None
     warehouse_id: str | None = None

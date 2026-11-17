@@ -37,6 +37,7 @@ import Settings, { Activity } from "./Settings";
 import {
   AccountForm,
   BatchSettlementForm,
+  InvoiceAdjustmentForm,
   InvoiceForm,
   SettlementForm,
   VoucherForm,
@@ -75,6 +76,7 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [modal, setModal] = useState("");
   const [settlement, setSettlement] = useState<Invoice | null>(null);
+  const [adjustment, setAdjustment] = useState<Invoice | null>(null);
   const [batchKind, setBatchKind] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
@@ -321,6 +323,7 @@ export default function App() {
               onCreate={() => setModal(page === "Sales" ? "sale" : "purchase")}
               onSettle={setSettlement}
               onBatchSettle={() => setBatchKind(page === "Sales" ? "sale" : "purchase")}
+              onAdjust={setAdjustment}
             />
           )}{" "}
           {page === "Inventory" && (
@@ -399,6 +402,16 @@ export default function App() {
           onClose={() => setBatchKind(null)}
           onSaved={() => {
             setBatchKind(null);
+            saved();
+          }}
+        />
+      )} {" "}
+      {adjustment && (
+        <InvoiceAdjustmentForm
+          invoice={adjustment}
+          onClose={() => setAdjustment(null)}
+          onSaved={() => {
+            setAdjustment(null);
             saved();
           }}
         />

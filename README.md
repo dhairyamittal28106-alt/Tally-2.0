@@ -22,7 +22,7 @@ Audit is not just an inventory tracker or a chatbot that explains accounting. Th
 
 ## Working development release
 
-Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial and multi-invoice settlements, receivable and payable aging, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation suggestions, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
+Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial and multi-invoice settlements, commercial credit/debit adjustment notes, receivable and payable aging, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation suggestions, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
 
 The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, stock-movement, and reconciliation-match drafts, bank reconciliation lookups, and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, and reconciliation status. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
 
@@ -73,7 +73,7 @@ Users should be able to switch methods at any point. For example, the assistant 
 - Customer and supplier records.
 - Sales invoices, purchase bills, due dates, and payment allocations.
 - Partial payments and receivable/payable reports.
-- Sales and purchase returns, debit notes, and credit notes in later milestones.
+- Commercial invoice credit/debit adjustment notes; physical stock returns still use a separate inventory movement.
 - Printable and downloadable business documents.
 
 ### Inventory

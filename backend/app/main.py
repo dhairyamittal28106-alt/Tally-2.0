@@ -31,6 +31,7 @@ from .accounting import (
     fail,
     invoice_list,
     post_invoice,
+    post_invoice_adjustment,
     post_voucher,
     report,
     reverse_voucher,
@@ -71,6 +72,7 @@ from .schemas import (
     BatchSettleInput,
     ChatInput,
     InvoiceInput,
+    InvoiceAdjustmentInput,
     LockInput,
     Login,
     MemberInput,
@@ -448,6 +450,25 @@ def create_invoice(
     invoice = post_invoice(db, user, payload)
     db.commit()
     return {"id": invoice.id, "number": invoice.number}
+
+
+@app.post("/api/invoices/{invoice_id}/adjustments")
+def adjust_invoice(
+    invoice_id: str,
+    payload: InvoiceAdjustmentInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    if payload.invoice_id != invoice_id:
+        fail("Adjustment invoice does not match the request path.")
+    adjustment = post_invoice_adjustment(db, user, payload)
+    db.commit()
+    return {
+        "id": adjustment.id,
+        "number": adjustment.number,
+        "voucher_id": adjustment.voucher_id,
+        "total": str(adjustment.total),
+    }
 
 
 @app.post("/api/invoices/{invoice_id}/settle")

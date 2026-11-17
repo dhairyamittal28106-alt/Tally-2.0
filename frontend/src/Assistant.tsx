@@ -398,6 +398,26 @@ function DraftCard({
             </div>
           </>
         )}
+        {draft.action === "adjustment" && (
+          <>
+            <div className="draft-line">
+              <span>{payload.kind === "sale" ? "Credit note" : "Debit note"}</span>
+              <strong>{String(payload.invoice_number)}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Reason</span>
+              <strong>{String(payload.reason)}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Subtotal adjustment</span>
+              <strong>{currency(String(payload.subtotal))}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Tax adjustment</span>
+              <strong>{currency(String(payload.tax))}</strong>
+            </div>
+          </>
+        )}
         {draft.action === "stock" && (
           <>
             <div className="draft-line">
@@ -478,6 +498,8 @@ function DraftCard({
                   ? payload.kind === "sale"
                     ? "Confirm receipt"
                     : "Confirm payment"
+                  : draft.action === "adjustment"
+                    ? "Confirm note"
                   : "Confirm & post"}
             </button>
           </div>

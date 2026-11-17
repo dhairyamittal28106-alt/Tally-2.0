@@ -383,6 +383,7 @@ export function Invoices({
   onCreate,
   onSettle,
   onBatchSettle,
+  onAdjust,
 }: {
   invoices: Invoice[];
   kind: string;
@@ -391,6 +392,7 @@ export function Invoices({
   onCreate: () => void;
   onSettle: (invoice: Invoice) => void;
   onBatchSettle: () => void;
+  onAdjust: (invoice: Invoice) => void;
 }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Invoice | null>(null);
@@ -570,15 +572,46 @@ export function Invoices({
               <span>
                 Paid<strong>{currency(selected.paid)}</strong>
               </span>
+              {Number(selected.adjusted) > 0 && (
+                <span>
+                  Credits<strong>{currency(selected.adjusted)}</strong>
+                </span>
+              )}
               <span>
                 Outstanding<strong>{currency(selected.outstanding)}</strong>
               </span>
             </div>
           </div>
+          {selected.adjustments.length > 0 && (
+            <section className="invoice-adjustment-history">
+              <h3>Credit and debit notes</h3>
+              {selected.adjustments.map((note) => (
+                <div className="report-row" key={note.id}>
+                  <span>
+                    <strong>{note.number}</strong>
+                    <small>{displayDate(note.date)} · {note.reason}</small>
+                  </span>
+                  <strong>{currency(note.total)}</strong>
+                </div>
+              ))}
+            </section>
+          )}
           <div className="modal-actions">
             <button className="secondary" onClick={() => window.print()}>
               <Printer size={16} /> Print / Save PDF
             </button>
+            {canWrite && Number(selected.outstanding) > 0 && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  const invoice = selected;
+                  setSelected(null);
+                  onAdjust(invoice);
+                }}
+              >
+                {sale ? "Issue credit note" : "Issue debit note"}
+              </button>
+            )}
           </div>
         </Modal>
       )}

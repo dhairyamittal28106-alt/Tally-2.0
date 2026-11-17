@@ -5,8 +5,23 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import func, select, text
 
-from .models import Account, Audit, Company, Entry, Invoice, Settlement, Voucher
-from .schemas import BatchSettleInput, InvoiceInput, LineInput, VoucherInput
+from .models import (
+    Account,
+    Audit,
+    Company,
+    Entry,
+    Invoice,
+    InvoiceAdjustment,
+    Settlement,
+    Voucher,
+)
+from .schemas import (
+    BatchSettleInput,
+    InvoiceAdjustmentInput,
+    InvoiceInput,
+    LineInput,
+    VoucherInput,
+)
 
 ZERO = Decimal("0.00")
 
@@ -328,7 +343,7 @@ def settle_invoice(db, user, invoice_id, payload):
     bank = account(db, user, payload.account_id)
     if bank.category not in ("bank", "cash"):
         fail("Select a bank or cash account.")
-    if payload.amount > invoice.total - invoice.paid:
+    if payload.amount > invoice.total - invoice.paid - invoice.adjusted:
         fail("Payment exceeds the invoice’s outstanding amount.")
     if payload.date < invoice.date:
         fail("Payment date cannot be before the invoice date.")
@@ -400,7 +415,7 @@ def validate_batch_settlement(db, user, payload):
     total = ZERO
     for allocation in allocations:
         invoice = invoices[allocation.invoice_id]
-        outstanding = invoice.total - invoice.paid
+        outstanding = invoice.total - invoice.paid - invoice.adjusted
         if allocation.amount > outstanding:
             fail(f"Allocation for {invoice.number} exceeds its outstanding amount.")
         if payload.date < invoice.date:
@@ -507,6 +522,10 @@ def reverse_voucher(db, user, voucher_id, reversal_date):
         fail(
             "Inventory vouchers must be corrected with a new stock movement so quantity and valuation stay aligned."
         )
+    if db.scalar(
+        select(InvoiceAdjustment.id).where(InvoiceAdjustment.voucher_id == original.id)
+    ):
+        fail("Invoice adjustment notes must be corrected with a new adjustment note.")
     if db.scalar(select(Invoice).where(Invoice.voucher_id == original.id)) or db.scalar(
         select(Settlement).where(Settlement.voucher_id == original.id)
     ):
@@ -632,20 +651,46 @@ def serialize_voucher(db, user, voucher):
 def invoice_list(db, user):
     today = date.today()
     result = []
-    for inv in db.scalars(
-        select(Invoice)
-        .where(Invoice.company_id == user.company_id)
-        .order_by(Invoice.date.desc(), Invoice.number)
-    ):
+    invoices = list(
+        db.scalars(
+            select(Invoice)
+            .where(Invoice.company_id == user.company_id)
+            .order_by(Invoice.date.desc(), Invoice.number)
+        )
+    )
+    adjustment_map = {}
+    if invoices:
+        for note in db.scalars(
+            select(InvoiceAdjustment)
+            .where(InvoiceAdjustment.invoice_id.in_([x.id for x in invoices]))
+            .order_by(InvoiceAdjustment.date, InvoiceAdjustment.number)
+        ):
+            adjustment_map.setdefault(note.invoice_id, []).append(
+                {
+                    "id": note.id,
+                    "number": note.number,
+                    "kind": note.kind,
+                    "date": str(note.date),
+                    "reason": note.reason,
+                    "subtotal": str(note.subtotal),
+                    "tax": str(note.tax),
+                    "total": str(note.total),
+                }
+            )
+    for inv in invoices:
         party = account(db, user, inv.party_id)
-        outstanding = inv.total - inv.paid
+        outstanding = inv.total - inv.paid - inv.adjusted
         status = (
             "Paid"
+            if outstanding <= 0 and inv.adjusted == 0
+            else "Credited"
+            if outstanding <= 0 and inv.paid == 0
+            else "Settled"
             if outstanding <= 0
             else "Overdue"
             if inv.due_date < today
             else "Partial"
-            if inv.paid > 0
+            if inv.paid > 0 or inv.adjusted > 0
             else "Unpaid"
         )
         result.append(
@@ -661,12 +706,152 @@ def invoice_list(db, user):
                 "tax": str(inv.tax),
                 "total": str(inv.total),
                 "paid": str(inv.paid),
+                "adjusted": str(inv.adjusted),
+                "adjustments": adjustment_map.get(inv.id, []),
                 "outstanding": str(outstanding),
                 "status": status,
                 "items": inv.items,
             }
         )
     return result
+
+
+def validate_invoice_adjustment(db, user, payload):
+    write_access(user)
+    invoice = db.scalar(
+        select(Invoice)
+        .where(
+            Invoice.id == payload.invoice_id,
+            Invoice.company_id == user.company_id,
+        )
+        .with_for_update()
+    )
+    if not invoice:
+        fail("Invoice not found in this company.", 404)
+    validate_date(db, user, payload.date)
+    if payload.date < invoice.date:
+        fail("Adjustment date cannot be before the invoice date.")
+    total = payload.subtotal + payload.tax
+    if total <= 0:
+        fail("Adjustment amount must be greater than zero.")
+    if total > invoice.total - invoice.paid - invoice.adjusted:
+        fail("Adjustment cannot exceed the invoice's remaining balance.")
+    adjusted_subtotal, adjusted_tax = db.execute(
+        select(
+            func.coalesce(func.sum(InvoiceAdjustment.subtotal), ZERO),
+            func.coalesce(func.sum(InvoiceAdjustment.tax), ZERO),
+        ).where(InvoiceAdjustment.invoice_id == invoice.id)
+    ).one()
+    if payload.subtotal > invoice.subtotal - adjusted_subtotal:
+        fail(
+            "Adjustment subtotal cannot exceed the original invoice subtotal remaining."
+        )
+    if payload.tax > invoice.tax - adjusted_tax:
+        fail("Adjustment tax cannot exceed the original invoice tax remaining.")
+    return invoice, total
+
+
+def adjustment_account(db, user, name, kind):
+    record = db.scalar(
+        select(Account).where(
+            Account.company_id == user.company_id,
+            func.lower(Account.name) == name.lower(),
+        )
+    )
+    if record:
+        if record.kind != kind:
+            fail(f"The account {name} already exists with an incompatible type.")
+        return record
+    record = Account(company_id=user.company_id, name=name, kind=kind)
+    db.add(record)
+    db.flush()
+    return record
+
+
+def post_invoice_adjustment(db, user, payload, source="manual"):
+    write_access(user)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{user.company_id}:{payload.request_key}"},
+    )
+    prior = db.scalar(
+        select(InvoiceAdjustment).where(
+            InvoiceAdjustment.company_id == user.company_id,
+            InvoiceAdjustment.request_key == payload.request_key,
+        )
+    )
+    if prior:
+        if (
+            prior.invoice_id != payload.invoice_id
+            or prior.date != payload.date
+            or prior.reason != payload.reason
+            or prior.subtotal != payload.subtotal
+            or prior.tax != payload.tax
+        ):
+            fail("This request key belongs to a different adjustment note.", 409)
+        return prior
+    invoice, total = validate_invoice_adjustment(db, user, payload)
+    party = account(db, user, invoice.party_id)
+    sale = invoice.kind == "sale"
+    lines = []
+    if sale:
+        if payload.subtotal:
+            sales_returns = adjustment_account(db, user, "Sales Returns", "expense")
+            lines.append(LineInput(account_id=sales_returns.id, debit=payload.subtotal))
+        if payload.tax:
+            output_tax = named_account(db, user, "Output Tax")
+            lines.append(LineInput(account_id=output_tax.id, debit=payload.tax))
+        lines.append(LineInput(account_id=party.id, credit=total))
+        kind, number_prefix = "sales_credit_note", "CN"
+    else:
+        lines.append(LineInput(account_id=party.id, debit=total))
+        if payload.subtotal:
+            purchase_returns = adjustment_account(
+                db, user, "Purchase Returns", "income"
+            )
+            lines.append(
+                LineInput(account_id=purchase_returns.id, credit=payload.subtotal)
+            )
+        if payload.tax:
+            input_tax = named_account(db, user, "Input Tax")
+            lines.append(LineInput(account_id=input_tax.id, credit=payload.tax))
+        kind, number_prefix = "purchase_debit_note", "DN"
+    voucher = post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="journal",
+            date=payload.date,
+            description=f"{number_prefix} for {invoice.number}: {payload.reason}"[:500],
+            request_key=payload.request_key,
+            lines=lines,
+        ),
+        source=source,
+        internal_kind=kind,
+    )
+    adjustment = InvoiceAdjustment(
+        company_id=user.company_id,
+        invoice_id=invoice.id,
+        voucher_id=voucher.id,
+        kind=kind,
+        number=f"{number_prefix}-{uuid4().hex[:8].upper()}",
+        date=payload.date,
+        reason=payload.reason,
+        subtotal=payload.subtotal,
+        tax=payload.tax,
+        total=total,
+        request_key=payload.request_key,
+    )
+    invoice.adjusted += total
+    db.add(adjustment)
+    audit(
+        db,
+        user,
+        "Invoice adjustment posted",
+        f"{adjustment.number} · {invoice.number} · {total}",
+    )
+    db.flush()
+    return adjustment
 
 
 def aging_report(db, user, as_of, kind):
@@ -698,7 +883,7 @@ def aging_report(db, user, as_of, kind):
         )
     }
     for invoice in invoices:
-        outstanding = invoice.total - invoice.paid
+        outstanding = invoice.total - invoice.paid - invoice.adjusted
         if outstanding <= 0:
             continue
         overdue_days = max(0, (as_of - invoice.due_date).days)

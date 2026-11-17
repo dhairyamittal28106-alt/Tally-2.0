@@ -81,6 +81,15 @@ class BatchSettleInput(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
 
 
+class InvoiceAdjustmentInput(BaseModel):
+    invoice_id: str
+    date: date
+    reason: str = Field(min_length=3, max_length=500)
+    subtotal: Decimal = Field(ge=0, max_digits=16, decimal_places=2)
+    tax: Decimal = Field(ge=0, max_digits=16, decimal_places=2)
+    request_key: str = Field(min_length=8, max_length=100)
+
+
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=6000)
 

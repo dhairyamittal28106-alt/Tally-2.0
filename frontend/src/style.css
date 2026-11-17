@@ -221,6 +221,15 @@ p {
 .batch-allocation input {
   width: 132px;
 }
+.invoice-adjustment-history {
+  margin-top: 18px;
+  padding: 0 8px;
+}
+.invoice-adjustment-history h3 {
+  margin-bottom: 8px;
+  color: #34445b;
+  font-size: 13px;
+}
 .eyebrow {
   font-size: 10px;
   font-weight: 700;

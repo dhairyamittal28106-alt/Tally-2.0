@@ -19,10 +19,12 @@ from .accounting import (
     invoice_values,
     named_account,
     post_invoice,
+    post_invoice_adjustment,
     post_voucher,
     report,
     settle_batch,
     validate_date,
+    validate_invoice_adjustment,
     validate_lines,
     validate_batch_settlement,
     write_access,
@@ -55,7 +57,13 @@ from .reconciliation import (
     match_transaction,
     reconciliation_view,
 )
-from .schemas import BatchSettleInput, InvoiceInput, StockInput, VoucherInput
+from .schemas import (
+    BatchSettleInput,
+    InvoiceAdjustmentInput,
+    InvoiceInput,
+    StockInput,
+    VoucherInput,
+)
 
 
 def provider_mode():
@@ -79,6 +87,19 @@ def draft_view(db, user, draft):
             str(tax),
             str(subtotal + tax),
         )
+    elif draft.action == "adjustment":
+        invoice = db.scalar(
+            select(Invoice).where(
+                Invoice.id == payload["invoice_id"],
+                Invoice.company_id == user.company_id,
+            )
+        )
+        if not invoice:
+            fail("The invoice in this adjustment draft no longer exists.", 404)
+        payload["invoice_number"] = invoice.number
+        payload["party"] = account(db, user, invoice.party_id).name
+        payload["kind"] = invoice.kind
+        payload["total"] = str(Decimal(payload["subtotal"]) + Decimal(payload["tax"]))
     elif draft.action == "settlement":
         payload["party"] = account(db, user, payload["party_id"]).name
         payload["bank"] = account(db, user, payload["account_id"]).name
@@ -155,6 +176,9 @@ def prepare(db, user, action, arguments):
     elif action == "settlement":
         parsed = BatchSettleInput.model_validate(arguments)
         validate_batch_settlement(db, user, parsed)
+    elif action == "adjustment":
+        parsed = InvoiceAdjustmentInput.model_validate(arguments)
+        validate_invoice_adjustment(db, user, parsed)
     elif action == "stock":
         parsed = StockInput.model_validate(arguments)
         item = inventory_product(db, user, parsed.product_id)
@@ -242,6 +266,13 @@ def confirm(db, user, draft_id):
     elif draft.action == "settlement":
         result = settle_batch(
             db, user, BatchSettleInput.model_validate(draft.payload), source="assistant"
+        )
+    elif draft.action == "adjustment":
+        result = post_invoice_adjustment(
+            db,
+            user,
+            InvoiceAdjustmentInput.model_validate(draft.payload),
+            source="assistant",
         )
     elif draft.action == "stock":
         from .inventory import post_stock
@@ -336,6 +367,11 @@ TOOLS = [
         "input_schema": tool_schema(BatchSettleInput),
     },
     {
+        "name": "prepare_invoice_adjustment",
+        "description": "Prepare a customer credit note or supplier debit note against an open invoice. Use outstanding_invoices to find the exact invoice. The configured tax amount follows the original books and is not a statutory filing calculation. Returned stock must be handled separately through Inventory.",
+        "input_schema": tool_schema(InvoiceAdjustmentInput),
+    },
+    {
         "name": "prepare_stock_movement",
         "description": "Prepare an opening stock, stock increase, stock decrease, or warehouse transfer for explicit human approval. This does not post anything. Use inventory_status first to find exact product and warehouse IDs; never invent IDs.",
         "input_schema": tool_schema(StockInput),
@@ -392,12 +428,14 @@ def execute_tool(db, user, name, arguments):
         "prepare_invoice",
         "prepare_stock_movement",
         "prepare_batch_settlement",
+        "prepare_invoice_adjustment",
     ):
         action = {
             "prepare_voucher": "voucher",
             "prepare_invoice": "invoice",
             "prepare_stock_movement": "stock",
             "prepare_batch_settlement": "settlement",
+            "prepare_invoice_adjustment": "adjustment",
         }[name]
         return {"draft": prepare(db, user, action, arguments)}
     if name == "prepare_reconciliation_match":

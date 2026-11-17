@@ -774,3 +774,105 @@ export function BatchSettlementForm({
     </Modal>
   );
 }
+
+export function InvoiceAdjustmentForm({
+  invoice,
+  onClose,
+  onSaved,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [subtotal, setSubtotal] = useState("0");
+  const [tax, setTax] = useState("0");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const key = useRef(requestKey());
+  const total = Number(subtotal || 0) + Number(tax || 0);
+  const sale = invoice.kind === "sale";
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await post(`/invoices/${invoice.id}/adjustments`, {
+        ...Object.fromEntries(new FormData(event.currentTarget)),
+        invoice_id: invoice.id,
+        request_key: key.current,
+      });
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={sale ? "Issue customer credit note" : "Issue supplier debit note"}
+      onClose={onClose}
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="summary-box">
+          <strong>{invoice.party}</strong>
+          <span>{invoice.number} · outstanding {currency(invoice.outstanding)}</span>
+        </div>
+        <label>
+          Reason
+          <input name="reason" minLength={3} maxLength={500} required placeholder="Returned items or price adjustment" />
+        </label>
+        <div className="form-grid">
+          <label>
+            Adjustment subtotal (₹)
+            <input
+              name="subtotal"
+              type="number"
+              min="0"
+              max={invoice.subtotal}
+              step="0.01"
+              value={subtotal}
+              onChange={(event) => setSubtotal(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Tax adjustment (₹)
+            <input
+              name="tax"
+              type="number"
+              min="0"
+              max={invoice.tax}
+              step="0.01"
+              value={tax}
+              onChange={(event) => setTax(event.target.value)}
+              required
+            />
+          </label>
+        </div>
+        <label>
+          Adjustment date
+          <input name="date" type="date" min={invoice.date} defaultValue={today()} required />
+        </label>
+        <div className="summary-box">
+          <strong>Note total · {currency(total)}</strong>
+          <span>
+            The note reduces this invoice balance. Update physical stock separately in Inventory if goods are returned.
+          </span>
+        </div>
+        <p className="form-note">
+          This uses the invoice’s configured tax amounts for internal books. It does not prepare a statutory GST return or filing document.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={busy || total <= 0}>
+            {busy ? "Posting…" : sale ? "Post credit note" : "Post debit note"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

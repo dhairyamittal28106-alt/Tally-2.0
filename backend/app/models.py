@@ -108,7 +108,10 @@ class Invoice(Base):
             "total > 0 AND subtotal >= 0 AND tax >= 0 AND total = subtotal + tax",
             name="invoice_totals_valid",
         ),
-        CheckConstraint("paid >= 0 AND paid <= total", name="invoice_paid_valid"),
+        CheckConstraint(
+            "paid >= 0 AND adjusted >= 0 AND paid + adjusted <= total",
+            name="invoice_paid_valid",
+        ),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
@@ -123,6 +126,7 @@ class Invoice(Base):
     tax: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     paid: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0)
+    adjusted: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0)
 
 
 class Settlement(Base):
@@ -131,6 +135,26 @@ class Settlement(Base):
     invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.id"))
     voucher_id: Mapped[str] = mapped_column(ForeignKey("vouchers.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+
+
+class InvoiceAdjustment(Base):
+    __tablename__ = "invoice_adjustments"
+    __table_args__ = (
+        UniqueConstraint("company_id", "request_key"),
+        UniqueConstraint("voucher_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.id"))
+    voucher_id: Mapped[str] = mapped_column(ForeignKey("vouchers.id"))
+    kind: Mapped[str] = mapped_column(String(30))
+    number: Mapped[str] = mapped_column(String(30))
+    date: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(String(500))
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    tax: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    request_key: Mapped[str] = mapped_column(String(100))
 
 
 class Draft(Base):

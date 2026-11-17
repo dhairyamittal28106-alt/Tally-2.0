@@ -110,6 +110,7 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 
 - Inventory tracks products, warehouses, opening stock, adjustments, transfers, purchase receipts, and sale issues using moving weighted-average cost per warehouse. Tracked sale lines post cost of goods sold automatically. Non-stock service lines continue to post to Sales/Purchases. A movement cannot be backdated before that warehouse's latest movement; historical recosting is not implemented.
 - Bank reconciliation imports UTF-8 CSV statements using the provided template, suggests exact-amount ledger entries within five days, and lets a user confirm or undo matches. It does not connect to banks directly or create accounting entries for unmatched lines.
+- Sales credit and supplier debit adjustment notes reduce an open invoice and post an accounting voucher. They reverse the configured invoice tax amount for internal books only, do not issue statutory GST documents or file returns, and do not change physical stock. Record returned stock separately in Inventory.
 - Invoice tax uses a single configurable rate per line. This is not a GST-compliant invoice, GST return, or e-invoicing implementation.
 - Vouchers support traceable reversal. Invoice and settlement reversals are deliberately blocked until credit-note allocation is implemented.
 - Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.

@@ -37,6 +37,17 @@ export type Invoice = {
   subtotal: string;
   tax: string;
   paid: string;
+  adjusted: string;
+  adjustments: {
+    id: string;
+    number: string;
+    kind: string;
+    date: string;
+    reason: string;
+    subtotal: string;
+    tax: string;
+    total: string;
+  }[];
   outstanding: string;
   status: string;
   items: {

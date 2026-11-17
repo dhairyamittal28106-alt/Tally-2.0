@@ -158,6 +158,7 @@ class InvoiceAdjustment(Base):
     tax: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     request_key: Mapped[str] = mapped_column(String(100))
+    returned_items: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class Draft(Base):
@@ -257,6 +258,7 @@ class StockMovement(Base):
     warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"))
     date: Mapped[date] = mapped_column(Date)
     kind: Mapped[str] = mapped_column(String(30))
+    invoice_item_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3))
     value: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     balance_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3))

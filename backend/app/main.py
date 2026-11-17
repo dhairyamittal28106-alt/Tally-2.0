@@ -56,7 +56,7 @@ from .assistant import (
 from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
 from .database import Base, engine, get_db
 from .inventory import ledger as stock_ledger
-from .inventory import post_stock, snapshot
+from .inventory import post_sales_return, post_stock, snapshot
 from .models import (
     Account,
     Audit,
@@ -93,6 +93,7 @@ from .schemas import (
     SettleInput,
     Setup,
     StockInput,
+    SalesReturnInput,
     VoucherInput,
     WarehouseInput,
 )
@@ -541,6 +542,24 @@ def adjust_invoice(
         "number": adjustment.number,
         "voucher_id": adjustment.voucher_id,
         "total": str(adjustment.total),
+    }
+
+
+@app.post("/api/invoices/{invoice_id}/returns")
+def return_sales_invoice(
+    invoice_id: str,
+    payload: SalesReturnInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    adjustment = post_sales_return(db, user, invoice_id, payload)
+    db.commit()
+    return {
+        "id": adjustment.id,
+        "number": adjustment.number,
+        "voucher_id": adjustment.voucher_id,
+        "total": str(adjustment.total),
+        "returned_items": adjustment.returned_items,
     }
 
 

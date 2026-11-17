@@ -854,10 +854,26 @@ def invoice_list(db, user):
                     "subtotal": str(note.subtotal),
                     "tax": str(note.tax),
                     "total": str(note.total),
+                    "returned_items": note.returned_items or [],
                 }
             )
     for inv in invoices:
         party = account(db, user, inv.party_id)
+        returned_quantities = {}
+        for note in adjustment_map.get(inv.id, []):
+            for item in note["returned_items"]:
+                index = item["item_index"]
+                returned_quantities[index] = (
+                    returned_quantities.get(index, ZERO)
+                    + Decimal(item["quantity"])
+                )
+        items = [
+            {
+                **item,
+                "returned_quantity": str(returned_quantities.get(index, ZERO)),
+            }
+            for index, item in enumerate(inv.items)
+        ]
         outstanding = inv.total - inv.paid - inv.adjusted
         status = (
             "Paid"
@@ -889,7 +905,7 @@ def invoice_list(db, user):
                 "adjustments": adjustment_map.get(inv.id, []),
                 "outstanding": str(outstanding),
                 "status": status,
-                "items": inv.items,
+                "items": items,
             }
         )
     return result

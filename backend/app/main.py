@@ -45,7 +45,14 @@ from .accounting import (
     settle_batch,
     write_access,
 )
-from .assistant import confirm, draft_view, message_view, provider_mode, respond
+from .assistant import (
+    confirm,
+    draft_view,
+    extract_pdf_ocr,
+    message_view,
+    provider_mode,
+    respond,
+)
 from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
 from .database import Base, engine, get_db
 from .inventory import ledger as stock_ledger
@@ -794,24 +801,62 @@ def cancel(draft_id: str, user=Depends(current_user), db=Depends(get_db)):
 
 
 @app.post("/api/documents/extract")
-def extract(file: UploadFile = File(...), user=Depends(current_user)):
+def extract(
+    file: UploadFile = File(...),
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
     contents = file.file.read(5 * 1024 * 1024 + 1)
     if len(contents) > 5 * 1024 * 1024:
         fail("Choose a PDF smaller than 5 MB.")
     if not contents.startswith(b"%PDF"):
-        fail("Only text-based PDF files are supported in this release.")
+        fail("Only PDF files are supported.")
     try:
         reader = PdfReader(io.BytesIO(contents))
         if len(reader.pages) > 20:
             fail("Choose a PDF with at most 20 pages.")
-        text = "\n".join((page.extract_text() or "") for page in reader.pages)[:4500]
+        extracted_text = "\n".join(
+            (page.extract_text() or "") for page in reader.pages
+        )
     except HTTPException:
         raise
     except Exception:
         fail("This PDF could not be read. It may be encrypted or damaged.")
-    if len(text.strip()) < 10:
-        fail("This PDF has no readable text. Scanned-image OCR is not available yet.")
-    return {"text": text, "filename": file.filename}
+    extraction_mode = "text"
+    truncated = len(extracted_text) > 4500
+    if len(extracted_text.strip()) < 10:
+        if provider_mode() != "cloud":
+            fail("This PDF appears to be scanned. Configure a cloud model to run OCR.", 503)
+        used = db.scalar(
+            select(
+                func.coalesce(func.sum(Usage.input_tokens + Usage.output_tokens), 0)
+            ).where(Usage.company_id == user.company_id)
+        )
+        if used >= int(os.getenv("AI_TOKEN_LIMIT", "1000000")):
+            fail("This company has reached its configured AI token allowance.", 429)
+        extracted_text, input_tokens, output_tokens, stop_reason = extract_pdf_ocr(
+            contents
+        )
+        db.add(
+            Usage(
+                company_id=user.company_id,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+        )
+        db.commit()
+        if stop_reason == "max_tokens":
+            fail("OCR reached its output limit. Split the PDF into smaller sections and try again.", 413)
+        if len(extracted_text.strip()) < 10:
+            fail("The provider could not read visible text from this scanned PDF.", 422)
+        extraction_mode = "cloud_ocr"
+        truncated = len(extracted_text) > 4500
+    return {
+        "text": extracted_text[:4500],
+        "filename": file.filename,
+        "extraction_mode": extraction_mode,
+        "truncated": truncated,
+    }
 
 
 @app.get("/api/settings")

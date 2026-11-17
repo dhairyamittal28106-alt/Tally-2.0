@@ -442,7 +442,9 @@ export default function App() {
               This is an accounting-first development release with inventory,
               bank reconciliation, invoice adjustments, and an invoice-based
               cash forecast. Forecasts assume invoices are paid on time. Statutory
-              tax filing and scanned-document OCR are not implemented.
+              tax filing is not implemented. Scanned PDF pages can be transcribed
+              with the configured cloud model; review the text before sending it
+              to the assistant.
             </p>
             <button
               className="primary"

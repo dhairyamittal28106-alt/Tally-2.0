@@ -85,7 +85,7 @@ Local mode is not a language model and does not support arbitrary conversation o
 
 The first release uses browser speech recognition, not a bundled Whisper model. Users must enable voice in the assistant and grant microphone access. Availability depends on the browser and its speech service. Audio may be processed by that service; the transcript can be edited before sending. Microphone recognition has not been verified on this computer.
 
-Text-based PDF extraction is available with cloud mode. The user reviews the extracted text before submitting it to the assistant. Files are limited to 5 MB and 20 pages. Scanned-image OCR is not implemented. PDFs are processed in memory and are not saved as an attachment archive.
+Text-based PDF text extraction runs locally. If a PDF has no readable text, a configured cloud model receives the PDF for scanned-page transcription; OCR input and output tokens are recorded against the company allowance. The user reviews and edits the transcription before sending it to the assistant. Files are limited to 5 MB and 20 pages, and only the first 4,500 extracted characters are returned. PDFs are processed in memory and are not saved as an attachment archive. OCR accuracy on real invoices has not been benchmarked.
 
 ## Verification commands
 

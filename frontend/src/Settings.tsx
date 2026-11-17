@@ -128,7 +128,7 @@ export default function Settings({
             />
             <p>
               {data.assistant_mode === "cloud"
-                ? "A cloud model is configured. Selected records and prompts are sent to the provider when you use the assistant."
+                ? "A cloud model is configured. Prompts and selected records go to the provider when you use the assistant; scanned PDFs are sent for OCR when needed."
                 : "No cloud model is configured. Limited local commands are available without token charges."}
             </p>
             <p className="form-note">
@@ -153,8 +153,8 @@ export default function Settings({
             </p>
             <p className="small muted">
               Voice currently uses browser speech recognition, which may send
-              audio to the browser provider. Scanned-document OCR remains a
-              future milestone.
+              audio to the browser provider. Scanned-page OCR uses the
+              configured cloud model and adds its token usage here.
             </p>
           </section>
           <section className="panel settings-card full-width">

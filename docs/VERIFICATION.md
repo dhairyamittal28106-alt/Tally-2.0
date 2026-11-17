@@ -26,7 +26,7 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 
 - Cloud tests use simulated responses. No live model call was made because no provider key/model is configured.
 - Microphone permissions and speech transcription were not exercised.
-- PDF validation is covered; real-world invoice extraction accuracy has not been benchmarked. Scanned-image OCR is not implemented.
+- PDF validation and the cloud OCR path are implemented; real-world invoice transcription accuracy has not been benchmarked. Scanned-page OCR requires provider configuration and consumes tracked tokens.
 - Docker configuration is included but not executed because Docker is not available on this machine.
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.

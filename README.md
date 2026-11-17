@@ -24,7 +24,7 @@ Audit is not just an inventory tracker or a chatbot that explains accounting. Th
 
 Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and date-filtered ledgers with CSV export, balanced vouchers and traceable settlement reversals, sales and purchase invoices, partial and multi-invoice settlements, commercial credit/debit adjustment notes, receivable and payable aging, an invoice-based cash forecast, a date-filtered cash and bank book with CSV export, exact same-length period comparisons for profit and loss, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation and record-from-statement workflows, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
 
-The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, stock-movement, reconciliation-match, and statement-entry drafts, bank reconciliation lookups, invoice-based cash forecasts, exact financial period comparisons, cash and bank book lookups, and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, reconciliation status, cash forecasts, cash book summaries, and a month-to-date profit comparison. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
+The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, stock-movement, reconciliation-match, and statement-entry drafts, bank reconciliation lookups, invoice-based cash forecasts, exact financial period comparisons, cash and bank book lookups, and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, reconciliation status, cash forecasts, cash book summaries, and a month-to-date profit comparison. Browser voice input and text-PDF extraction are wired into the assistant; scanned PDFs use cloud OCR when configured, with token usage tracked. Live cloud AI and microphone transcription still require external configuration and verification.
 
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 
@@ -175,7 +175,7 @@ Read-only queries may execute immediately within the user's permissions. Write t
 | Money calculations | Python `Decimal` + PostgreSQL `NUMERIC` | Defined precision and rounding instead of binary floating-point money calculations. |
 | AI integration | Anthropic Python SDK behind an assistant module | Structured tools and human-approved drafts. Model selection is configurable; no paid model is enabled by default. Additional provider adapters can follow. |
 | Speech input | Browser speech recognition initially; Whisper planned | Speech becomes an editable transcript and then uses the same validated assistant workflow. Browser support varies. |
-| Document ingestion | PDF text extraction, followed by OCR for scanned documents | Read bill data and prepare reviewable drafts; OCR is a separate implementation milestone. |
+| Document ingestion | Local PDF text extraction, cloud vision for scanned PDFs | Read bill content and send the transcription to the assistant to prepare a reviewable draft; scanned-page OCR uses provider tokens. |
 | Authentication | Password hashing with Argon2 and server-managed sessions | Keep credentials protected and enforce access on the backend. |
 | Backend tests | pytest + HTTPX | Exercise accounting rules, permissions, API behavior, and AI tool execution. |
 | Browser verification | Interactive browser checks | The first release has been checked through sign-in, manual posting, assistant approval, invoicing, and reports. A repeatable Playwright suite is a follow-up milestone. |
@@ -246,7 +246,7 @@ The first working release will focus on a coherent accounting workflow:
 - Ask supported questions and prepare supported transactions through the assistant.
 - Review and approve AI drafts before posting.
 
-Sales and purchase returns, full document OCR, statutory tax workflows, payment-provider integrations, and the complete breadth of a mature accounting package will follow in later milestones. They are not prerequisites for honestly demonstrating the first end-to-end accounting and AI workflow.
+Sales and purchase returns, structured field extraction directly from PDFs, statutory tax workflows, payment-provider integrations, and the complete breadth of a mature accounting package will follow in later milestones. Scanned-page transcription is available through cloud OCR, but users still review the text and ask the assistant to prepare an entry.
 
 ## Testing strategy
 

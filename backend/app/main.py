@@ -29,6 +29,7 @@ from .accounting import (
     audit,
     balances,
     cash_forecast,
+    compare_periods,
     fail,
     invoice_list,
     post_invoice,
@@ -547,6 +548,16 @@ def reports(
     db=Depends(get_db),
 ):
     return report(db, user, start, end)
+
+
+@app.get("/api/reports/comparison")
+def report_comparison(
+    start: date,
+    end: date,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    return compare_periods(db, user, start, end)
 
 
 @app.get("/api/reports/aging")

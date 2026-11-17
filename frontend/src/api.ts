@@ -188,6 +188,21 @@ export type CashForecast = {
     }[];
   }[];
 };
+export type PeriodComparison = {
+  current_period: { start: string; end: string };
+  previous_period: { start: string; end: string };
+  current: { income: string; expenses: string; profit: string };
+  previous: { income: string; expenses: string; profit: string };
+  change: { income: string; expenses: string; profit: string };
+  accounts: {
+    account_id: string;
+    account: string;
+    kind: string;
+    current: string;
+    previous: string;
+    change: string;
+  }[];
+};
 export type Dashboard = {
   month: string;
   income: string;

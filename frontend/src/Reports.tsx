@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type CashForecast, type Report } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type CashForecast, type PeriodComparison, type Report } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -16,10 +16,13 @@ export default function Reports({
   const [data, setData] = useState<Report | null>(null);
   const [aging, setAging] = useState<AgingReport | null>(null);
   const [forecast, setForecast] = useState<CashForecast | null>(null);
+  const [comparison, setComparison] = useState<PeriodComparison | null>(null);
+  const [compareEnabled, setCompareEnabled] = useState(false);
   const [agingKind, setAgingKind] = useState("sale");
   const [asOf, setAsOf] = useState(today());
   const [agingError, setAgingError] = useState("");
   const [forecastError, setForecastError] = useState("");
+  const [comparisonError, setComparisonError] = useState("");
   const [error, setError] = useState("");
   const query = new URLSearchParams({
     ...(start ? { start } : {}),
@@ -72,6 +75,28 @@ export default function Reports({
       active = false;
     };
   }, [revision, tab]);
+  useEffect(() => {
+    if (tab !== "Profit & loss" || !compareEnabled) return;
+    if (!start || !end) {
+      setComparison(null);
+      setComparisonError("");
+      return;
+    }
+    let active = true;
+    setComparison(null);
+    setComparisonError("");
+    const params = new URLSearchParams({ start, end });
+    api<PeriodComparison>(`/reports/comparison?${params}`)
+      .then((value) => {
+        if (active) setComparison(value);
+      })
+      .catch((e) => {
+        if (active) setComparisonError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [compareEnabled, end, revision, start, tab]);
   return (
     <>
       <div className="page-heading">
@@ -116,6 +141,16 @@ export default function Reports({
                 onChange={(e) => setEnd(e.target.value)}
               />
             </label>
+            {tab === "Profit & loss" && (
+              <button
+                className="secondary compare-toggle"
+                aria-pressed={compareEnabled}
+                disabled={!start || !end}
+                onClick={() => setCompareEnabled((value) => !value)}
+              >
+                {compareEnabled ? "Hide comparison" : "Compare prior period"}
+              </button>
+            )}
           </div>}
         </div>
         <ErrorBox error={error} />
@@ -154,6 +189,49 @@ export default function Reports({
                     </div>
                     <strong>{currency(data.profit)}</strong>
                   </div>
+                  {compareEnabled && (
+                    <section className="comparison-sheet">
+                      <div className="report-title">
+                        <div>
+                          <h2>Compared with the preceding same-length period</h2>
+                          <span>
+                            {comparison
+                              ? `${displayDate(comparison.previous_period.start)} — ${displayDate(comparison.previous_period.end)} compared with ${displayDate(comparison.current_period.start)} — ${displayDate(comparison.current_period.end)}`
+                              : `${displayDate(start)} — ${displayDate(end)}`}
+                          </span>
+                        </div>
+                      </div>
+                      <ErrorBox error={comparisonError} />
+                      {comparisonError ? null : !comparison ? (
+                        <Loading />
+                      ) : (
+                        <>
+                          <div className="mini-metrics aging-metrics">
+                            <div><span>Income change</span><strong>{currency(comparison.change.income)}</strong></div>
+                            <div><span>Expense change</span><strong>{currency(comparison.change.expenses)}</strong></div>
+                            <div><span>Profit change</span><strong>{currency(comparison.change.profit)}</strong></div>
+                          </div>
+                          <div className="table-wrap">
+                            <table>
+                              <thead><tr><th>Account</th><th className="right">Previous</th><th className="right">Current</th><th className="right">Change</th></tr></thead>
+                              <tbody>
+                                {comparison.accounts
+                                  .filter((row) => row.kind === "income" || row.kind === "expense")
+                                  .map((row) => (
+                                    <tr key={row.account_id}>
+                                      <td>{row.account}</td>
+                                      <td className="right">{currency(row.previous)}</td>
+                                      <td className="right">{currency(row.current)}</td>
+                                      <td className="right strong">{currency(row.change)}</td>
+                                    </tr>
+                                  ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      )}
+                    </section>
+                  )}
                 </>
               )}
               {tab === "Balance sheet" && (

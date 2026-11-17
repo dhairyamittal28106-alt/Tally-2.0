@@ -617,6 +617,72 @@ def report(db, user, start=None, end=None):
     }
 
 
+def compare_periods(db, user, start, end):
+    if start > end:
+        fail("Start date must not be after end date.")
+    duration = (end - start).days + 1
+    previous_end = start - timedelta(days=1)
+    previous_start = previous_end - timedelta(days=duration - 1)
+    current = report(db, user, start, end)
+    previous = report(db, user, previous_start, previous_end)
+
+    def amount(value):
+        return Decimal(value)
+
+    current_totals = {
+        "income": current["income"],
+        "expenses": current["expenses"],
+        "profit": current["profit"],
+    }
+    previous_totals = {
+        "income": previous["income"],
+        "expenses": previous["expenses"],
+        "profit": previous["profit"],
+    }
+    current_accounts = {row["id"]: row for row in current["accounts"]}
+    previous_accounts = {row["id"]: row for row in previous["accounts"]}
+    account_ids = current_accounts.keys() | previous_accounts.keys()
+    rows = []
+    for account_id in account_ids:
+        current_row = current_accounts.get(account_id)
+        previous_row = previous_accounts.get(account_id)
+        source = current_row or previous_row
+        current_value = (
+            amount(current_row["balance"]) if current_row else Decimal(0)
+        )
+        previous_value = (
+            amount(previous_row["balance"]) if previous_row else Decimal(0)
+        )
+        if source["kind"] == "income":
+            current_value *= -1
+            previous_value *= -1
+        rows.append(
+            {
+                "account_id": account_id,
+                "account": source["name"],
+                "kind": source["kind"],
+                "current": str(current_value),
+                "previous": str(previous_value),
+                "change": str(current_value - previous_value),
+            }
+        )
+    rows.sort(key=lambda row: (row["kind"], row["account"].lower()))
+    return {
+        "current_period": {"start": str(start), "end": str(end)},
+        "previous_period": {
+            "start": str(previous_start),
+            "end": str(previous_end),
+        },
+        "current": current_totals,
+        "previous": previous_totals,
+        "change": {
+            key: str(amount(current_totals[key]) - amount(previous_totals[key]))
+            for key in current_totals
+        },
+        "accounts": rows,
+    }
+
+
 def serialize_voucher(db, user, voucher):
     names = {
         x.id: x.name

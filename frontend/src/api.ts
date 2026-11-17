@@ -132,6 +132,27 @@ export type Report = {
   debits: string;
   credits: string;
 };
+export type AgingReport = {
+  kind: string;
+  as_of: string;
+  total: string;
+  buckets: Record<string, string>;
+  parties: {
+    party_id: string;
+    party: string;
+    total: string;
+    buckets: Record<string, string>;
+    invoices: {
+      id: string;
+      number: string;
+      date: string;
+      due_date: string;
+      overdue_days: number;
+      outstanding: string;
+      bucket: string;
+    }[];
+  }[];
+};
 export type Dashboard = {
   month: string;
   income: string;

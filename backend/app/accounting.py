@@ -543,6 +543,88 @@ def invoice_list(db, user):
     return result
 
 
+def aging_report(db, user, as_of, kind):
+    if kind not in ("sale", "purchase"):
+        fail("Aging type must be sale or purchase.")
+    buckets = {
+        "not_due": ZERO,
+        "1_30": ZERO,
+        "31_60": ZERO,
+        "61_90": ZERO,
+        "over_90": ZERO,
+    }
+    parties = {}
+    invoices = list(
+        db.scalars(
+            select(Invoice)
+            .where(Invoice.company_id == user.company_id, Invoice.kind == kind)
+            .order_by(Invoice.due_date, Invoice.number)
+            .limit(5000)
+        )
+    )
+    party_names = {
+        item.id: item.name
+        for item in db.scalars(
+            select(Account).where(
+                Account.company_id == user.company_id,
+                Account.id.in_({x.party_id for x in invoices}),
+            )
+        )
+    }
+    for invoice in invoices:
+        outstanding = invoice.total - invoice.paid
+        if outstanding <= 0:
+            continue
+        overdue_days = max(0, (as_of - invoice.due_date).days)
+        if overdue_days == 0:
+            bucket = "not_due"
+        elif overdue_days <= 30:
+            bucket = "1_30"
+        elif overdue_days <= 60:
+            bucket = "31_60"
+        elif overdue_days <= 90:
+            bucket = "61_90"
+        else:
+            bucket = "over_90"
+        party_id = invoice.party_id
+        if party_id not in parties:
+            parties[party_id] = {
+                "party_id": party_id,
+                "party": party_names.get(party_id, "Unknown account"),
+                "total": ZERO,
+                "buckets": {name: ZERO for name in buckets},
+                "invoices": [],
+            }
+        group = parties[party_id]
+        buckets[bucket] += outstanding
+        group["total"] += outstanding
+        group["buckets"][bucket] += outstanding
+        group["invoices"].append(
+            {
+                "id": invoice.id,
+                "number": invoice.number,
+                "date": str(invoice.date),
+                "due_date": str(invoice.due_date),
+                "overdue_days": overdue_days,
+                "outstanding": str(outstanding),
+                "bucket": bucket,
+            }
+        )
+    party_rows = sorted(parties.values(), key=lambda x: x["total"], reverse=True)
+    for party in party_rows:
+        party["total"] = str(party["total"])
+        party["buckets"] = {
+            name: str(value) for name, value in party["buckets"].items()
+        }
+    return {
+        "kind": kind,
+        "as_of": str(as_of),
+        "total": str(sum(buckets.values(), ZERO)),
+        "buckets": {name: str(value) for name, value in buckets.items()},
+        "parties": party_rows,
+    }
+
+
 def seed_accounts(db, company_id):
     entries = [
         ("Cash", "asset", "cash"),

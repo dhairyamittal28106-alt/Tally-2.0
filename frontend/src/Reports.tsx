@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, today, type Account, type Report } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type Report } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -14,6 +14,10 @@ export default function Reports({
   const [end, setEnd] = useState(today());
   const [tab, setTab] = useState("Profit & loss");
   const [data, setData] = useState<Report | null>(null);
+  const [aging, setAging] = useState<AgingReport | null>(null);
+  const [agingKind, setAgingKind] = useState("sale");
+  const [asOf, setAsOf] = useState(today());
+  const [agingError, setAgingError] = useState("");
   const [error, setError] = useState("");
   const query = new URLSearchParams({
     ...(start ? { start } : {}),
@@ -34,6 +38,22 @@ export default function Reports({
       active = false;
     };
   }, [query, revision]);
+  useEffect(() => {
+    if (tab !== "Aging") return;
+    let active = true;
+    setAging(null);
+    setAgingError("");
+    api<AgingReport>(`/reports/aging?kind=${agingKind}&as_of=${asOf}`)
+      .then((value) => {
+        if (active) setAging(value);
+      })
+      .catch((e) => {
+        if (active) setAgingError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [agingKind, asOf, revision, tab]);
   return (
     <>
       <div className="page-heading">
@@ -51,7 +71,7 @@ export default function Reports({
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -61,7 +81,7 @@ export default function Reports({
               </button>
             ))}
           </div>
-          <div className="date-range">
+          {tab !== "Aging" && <div className="date-range">
             <label>
               From
               <input
@@ -78,7 +98,7 @@ export default function Reports({
                 onChange={(e) => setEnd(e.target.value)}
               />
             </label>
-          </div>
+          </div>}
         </div>
         <ErrorBox error={error} />
         {!data && !error ? (
@@ -213,6 +233,84 @@ export default function Reports({
                       </tfoot>
                     </table>
                   </div>
+                </>
+              )}
+              {tab === "Aging" && (
+                <>
+                  <div className="report-title aging-title">
+                    <div>
+                      <h2>Receivables & payables aging</h2>
+                      <span>Open invoice balances grouped by days past due</span>
+                    </div>
+                    <div className="aging-filters">
+                      <label>
+                        Type
+                        <select value={agingKind} onChange={(e) => setAgingKind(e.target.value)}>
+                          <option value="sale">Customer receivables</option>
+                          <option value="purchase">Supplier payables</option>
+                        </select>
+                      </label>
+                      <label>
+                        As of
+                        <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+                      </label>
+                    </div>
+                  </div>
+                  <ErrorBox error={agingError} />
+                  {agingError ? null : !aging ? (
+                    <Loading />
+                  ) : (
+                    <>
+                      <div className="mini-metrics aging-metrics">
+                        {[
+                          ["Not due", "not_due"],
+                          ["1–30 days", "1_30"],
+                          ["31–60 days", "31_60"],
+                          ["61–90 days", "61_90"],
+                          ["Over 90 days", "over_90"],
+                        ].map(([label, key]) => (
+                          <div key={key}>
+                            <span>{label}</span>
+                            <strong>{currency(aging.buckets[key])}</strong>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="report-result">
+                        <div>
+                          <span>{agingKind === "sale" ? "TOTAL RECEIVABLES" : "TOTAL PAYABLES"}</span>
+                          <p>Outstanding invoice amount as of {displayDate(aging.as_of)}</p>
+                        </div>
+                        <strong>{currency(aging.total)}</strong>
+                      </div>
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>{agingKind === "sale" ? "Customer" : "Supplier"}</th>
+                              <th>Invoice</th>
+                              <th>Due date</th>
+                              <th>Days overdue</th>
+                              <th>Age bucket</th>
+                              <th className="right">Outstanding</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {aging.parties.flatMap((party) => party.invoices.map((invoice) => (
+                              <tr key={invoice.id}>
+                                <td>{party.party}</td>
+                                <td className="strong">{invoice.number}</td>
+                                <td>{displayDate(invoice.due_date)}</td>
+                                <td>{invoice.overdue_days || "—"}</td>
+                                <td className="capitalize">{invoice.bucket.replaceAll("_", "–")}</td>
+                                <td className="right">{currency(invoice.outstanding)}</td>
+                              </tr>
+                            )))}
+                          </tbody>
+                        </table>
+                        {!aging.parties.length && <p className="muted aging-empty">No outstanding invoices for this report.</p>}
+                      </div>
+                    </>
+                  )}
                 </>
               )}
             </div>

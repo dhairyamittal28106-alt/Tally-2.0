@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .accounting import (
+    aging_report,
     account,
     audit,
     balances,
@@ -467,6 +468,16 @@ def reports(
     db=Depends(get_db),
 ):
     return report(db, user, start, end)
+
+
+@app.get("/api/reports/aging")
+def invoice_aging(
+    kind: str = "sale",
+    as_of: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    return aging_report(db, user, as_of or date.today(), kind)
 
 
 @app.get("/api/reports/export")

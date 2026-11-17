@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from .accounting import (
     account,
+    aging_report,
     audit,
     balances,
     fail,
@@ -265,6 +266,18 @@ TOOLS = [
         "input_schema": {"type": "object", "properties": {}},
     },
     {
+        "name": "invoice_aging",
+        "description": "Show exact receivables or payables grouped by days overdue as of an optional date. Use kind sale for customer receivables or purchase for supplier payables.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["sale", "purchase"]},
+                "as_of": {"type": "string", "description": "Optional YYYY-MM-DD date"},
+            },
+            "required": ["kind"],
+        },
+    },
+    {
         "name": "inventory_status",
         "description": "Read current product quantities, warehouse positions, weighted average costs, inventory value, and low-stock alerts.",
         "input_schema": {"type": "object", "properties": {}},
@@ -329,6 +342,13 @@ def execute_tool(db, user, name, arguments):
                 x for x in invoice_list(db, user) if Decimal(x["outstanding"]) > 0
             ][:100]
         }
+    if name == "invoice_aging":
+        as_of = (
+            date.fromisoformat(arguments["as_of"])
+            if arguments.get("as_of")
+            else date.today()
+        )
+        return aging_report(db, user, as_of, arguments["kind"])
     if name == "inventory_status":
         return inventory_snapshot(db, user)
     if name == "reconciliation_status":
@@ -389,6 +409,23 @@ def local_reply(db, user, message):
         text = "\n".join(lines) if lines else "No products have been added yet."
         text += f"\n\nInventory value: ₹{Decimal(data['total_value']):,.2f} · reorder alerts: {data['low_stock_count']}"
         return prefix + text, data, None
+    if any(
+        word in lower
+        for word in ("aging", "ageing", "receivable report", "payable report")
+    ):
+        kind = (
+            "purchase"
+            if any(word in lower for word in ("payable", "supplier"))
+            else "sale"
+        )
+        data = aging_report(db, user, date.today(), kind)
+        label = "Payables" if kind == "purchase" else "Receivables"
+        return (
+            prefix
+            + f"{label} as of {data['as_of']}: ₹{Decimal(data['total']):,.2f} outstanding. Not due: ₹{Decimal(data['buckets']['not_due']):,.2f}; 1–30 days: ₹{Decimal(data['buckets']['1_30']):,.2f}; 31–60 days: ₹{Decimal(data['buckets']['31_60']):,.2f}; 61–90 days: ₹{Decimal(data['buckets']['61_90']):,.2f}; over 90 days: ₹{Decimal(data['buckets']['over_90']):,.2f}.",
+            data,
+            None,
+        )
     if any(
         word in lower
         for word in ("profit", "trial balance", "balance sheet", "financial report")

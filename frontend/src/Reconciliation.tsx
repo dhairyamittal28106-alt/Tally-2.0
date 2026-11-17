@@ -5,6 +5,7 @@ import {
   currency,
   displayDate,
   type Account,
+  type Invoice,
   type Reconciliation,
   type StatementTransaction,
 } from "./api";
@@ -21,6 +22,7 @@ export default function ReconciliationPage({
 }) {
   const [accountId, setAccountId] = useState("");
   const [data, setData] = useState<Reconciliation | null>(null);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,6 +44,13 @@ export default function ReconciliationPage({
     api<Reconciliation>(`/reconciliation?account_id=${accountId}`)
       .then((result) => {
         if (active) setData(result);
+      })
+      .catch((e) => {
+        if (active) setError((e as Error).message);
+      });
+    api<Invoice[]>("/invoices")
+      .then((result) => {
+        if (active) setInvoices(result);
       })
       .catch((e) => {
         if (active) setError((e as Error).message);
@@ -108,6 +117,32 @@ export default function ReconciliationPage({
       onChanged();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function record(
+    lineId: string,
+    payload: {
+      counterpart_account_id: string;
+      description: string;
+      invoice_id?: string;
+    },
+  ): Promise<boolean> {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/reconciliation/${lineId}/record`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setVersion((x) => x + 1);
+      onChanged();
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -218,10 +253,14 @@ export default function ReconciliationPage({
                       <StatementRow
                         key={line.id}
                         line={line}
+                        accounts={accounts}
+                        bankAccountId={data.account.id}
+                        invoices={invoices}
                         busy={busy}
                         canWrite={canWrite}
                         onMatch={(entryId) => match(line.id, entryId)}
                         onUnmatch={() => unmatch(line.id)}
+                        onRecord={(payload) => record(line.id, payload)}
                       />
                     ))}
                   </tbody>
@@ -242,17 +281,42 @@ export default function ReconciliationPage({
 
 function StatementRow({
   line,
+  accounts,
+  bankAccountId,
+  invoices,
   busy,
   canWrite,
   onMatch,
   onUnmatch,
+  onRecord,
 }: {
   line: StatementTransaction;
+  accounts: Account[];
+  bankAccountId: string;
+  invoices: Invoice[];
   busy: boolean;
   canWrite: boolean;
   onMatch: (entryId: string) => void;
   onUnmatch: () => void;
+  onRecord: (payload: {
+    counterpart_account_id: string;
+    description: string;
+    invoice_id?: string;
+  }) => Promise<boolean>;
 }) {
+  const [recording, setRecording] = useState(false);
+  const [counterpartId, setCounterpartId] = useState("");
+  const [invoiceId, setInvoiceId] = useState("");
+  const [description, setDescription] = useState(line.description);
+  const counterpart = accounts.find((item) => item.id === counterpartId);
+  const partyInvoices = invoices.filter(
+    (invoice) =>
+      invoice.party_id === counterpartId &&
+      invoice.kind === (Number(line.amount) > 0 ? "sale" : "purchase") &&
+      Number(invoice.outstanding) >= Math.abs(Number(line.amount)) &&
+      invoice.date <= line.date,
+  );
+
   return (
     <tr>
       <td>
@@ -284,33 +348,121 @@ function StatementRow({
               </button>
             )}
           </div>
-        ) : line.suggestions.length ? (
-          <div className="reconciliation-suggestions">
-            {line.suggestions.map((suggestion) => (
-              <div className="reconciliation-match" key={suggestion.entry_id}>
-                <div>
-                  <strong>{suggestion.voucher_number}</strong>
-                  <small>
-                    {displayDate(suggestion.date)} · {suggestion.description}
-                  </small>
-                  <small>{suggestion.days_apart} days from statement</small>
-                </div>
-                {canWrite && (
-                  <button
-                    className="secondary compact-button"
-                    disabled={busy}
-                    onClick={() => onMatch(suggestion.entry_id)}
-                  >
-                    <ArrowRightLeft size={14} /> Match
-                  </button>
-                )}
+        ) : (
+          <div className="reconciliation-actions">
+            {line.suggestions.length ? (
+              <div className="reconciliation-suggestions">
+                {line.suggestions.map((suggestion) => (
+                  <div className="reconciliation-match" key={suggestion.entry_id}>
+                    <div>
+                      <strong>{suggestion.voucher_number}</strong>
+                      <small>
+                        {displayDate(suggestion.date)} · {suggestion.description}
+                      </small>
+                      <small>{suggestion.days_apart} days from statement</small>
+                    </div>
+                    {canWrite && (
+                      <button
+                        className="secondary compact-button"
+                        disabled={busy}
+                        onClick={() => onMatch(suggestion.entry_id)}
+                      >
+                        <ArrowRightLeft size={14} /> Match
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
+            ) : (
+              <span className="muted small">
+                No exact amount match within five days.
+              </span>
+            )}
+            {canWrite && (recording ? (
+              <form
+                className="statement-entry-form"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const saved = await onRecord({
+                    counterpart_account_id: counterpartId,
+                    description,
+                    ...(counterpart?.category === "customer" || counterpart?.category === "supplier"
+                      ? { invoice_id: invoiceId }
+                      : {}),
+                  });
+                  if (saved) setRecording(false);
+                }}
+              >
+                <label>
+                  Offset account
+                  <select
+                    value={counterpartId}
+                    required
+                    onChange={(event) => {
+                      setCounterpartId(event.target.value);
+                      setInvoiceId("");
+                    }}
+                  >
+                    <option value="">Choose an account</option>
+                    {accounts
+                      .filter((item) => item.id !== bankAccountId)
+                      .filter((item) =>
+                        Number(line.amount) > 0
+                          ? item.category !== "supplier"
+                          : item.category !== "customer",
+                      )
+                      .map((item) => (
+                        <option value={item.id} key={item.id}>
+                          {item.name} · {item.category}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {(counterpart?.category === "customer" || counterpart?.category === "supplier") && (
+                  <label>
+                    Invoice to settle
+                    <select
+                      value={invoiceId}
+                      required
+                      onChange={(event) => setInvoiceId(event.target.value)}
+                    >
+                      <option value="">Choose an open invoice</option>
+                      {partyInvoices.map((invoice) => (
+                        <option value={invoice.id} key={invoice.id}>
+                          {invoice.number} · {currency(invoice.outstanding)} open
+                        </option>
+                      ))}
+                    </select>
+                    {!partyInvoices.length && <small>No eligible invoice covers this amount.</small>}
+                  </label>
+                )}
+                <label>
+                  Voucher description
+                  <input
+                    value={description}
+                    minLength={3}
+                    maxLength={500}
+                    required
+                    onChange={(event) => setDescription(event.target.value)}
+                  />
+                </label>
+                <div className="statement-entry-buttons">
+                  <button type="button" className="text-button" onClick={() => setRecording(false)}>Cancel</button>
+                  <button className="primary compact-button" disabled={busy || !counterpartId || ((counterpart?.category === "customer" || counterpart?.category === "supplier") && !invoiceId)}>
+                    Record & match
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                className="secondary compact-button"
+                disabled={busy}
+                onClick={() => setRecording(true)}
+              >
+                Record to ledger
+              </button>
             ))}
           </div>
-        ) : (
-          <span className="muted small">
-            No exact amount match within five days. Record or check the ledger entry.
-          </span>
         )}
       </td>
     </tr>

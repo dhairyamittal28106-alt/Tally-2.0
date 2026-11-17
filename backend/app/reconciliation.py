@@ -6,8 +6,9 @@ from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select
 
-from .accounting import account, audit, fail, write_access
-from .models import Entry, StatementBatch, StatementLine, Voucher
+from .accounting import account, audit, fail, post_voucher, validate_date, write_access
+from .models import Entry, Invoice, Settlement, StatementBatch, StatementLine, Voucher
+from .schemas import LineInput, RecordStatementInput, VoucherInput
 
 
 def parse_date(value, row_number):
@@ -350,6 +351,113 @@ def match_transaction(db, user, line_id, entry_id):
     )
     db.flush()
     return line
+
+
+def validate_statement_entry(db, user, line_id, payload, lock=False):
+    query = select(StatementLine).where(
+        StatementLine.id == line_id,
+        StatementLine.company_id == user.company_id,
+    )
+    if lock:
+        query = query.with_for_update()
+    line = db.scalar(query)
+    if not line:
+        fail("Statement transaction not found.", 404)
+    if line.status != "unmatched":
+        fail("This statement transaction has already been reviewed.", 409)
+    bank = account(db, user, line.account_id)
+    counterpart = account(db, user, payload.counterpart_account_id)
+    if counterpart.id == bank.id:
+        fail("Choose a different account to balance this bank transaction.")
+    amount = abs(line.amount)
+    if amount <= 0:
+        fail("A zero-value statement transaction cannot be posted.")
+    validate_date(db, user, line.date)
+    if len(payload.description.strip()) < 3:
+        fail("Voucher description must contain at least three characters.")
+    invoice = None
+    if counterpart.category in ("customer", "supplier"):
+        expected_category = "customer" if line.amount > 0 else "supplier"
+        expected_kind = "sale" if line.amount > 0 else "purchase"
+        if counterpart.category != expected_category:
+            fail(
+                f"A {counterpart.category} account does not match this transaction direction."
+            )
+        if not payload.invoice_id:
+            fail("Choose the invoice this customer receipt or supplier payment settles.")
+        invoice_query = select(Invoice).where(
+            Invoice.id == payload.invoice_id,
+            Invoice.company_id == user.company_id,
+        )
+        if lock:
+            invoice_query = invoice_query.with_for_update()
+        invoice = db.scalar(invoice_query)
+        if not invoice or invoice.party_id != counterpart.id:
+            fail("Choose an invoice belonging to the selected party.", 404)
+        if invoice.kind != expected_kind:
+            fail("The selected invoice does not match this transaction direction.")
+        if line.date < invoice.date:
+            fail("The statement date cannot be before the selected invoice date.")
+        if amount > invoice.total - invoice.paid - invoice.adjusted:
+            fail("The statement amount exceeds the selected invoice balance.")
+    elif payload.invoice_id:
+        fail("Only customer or supplier entries can be allocated to an invoice.")
+    return line, bank, counterpart, amount, invoice
+
+
+def record_statement_transaction(
+    db, user, line_id, payload: RecordStatementInput, source="manual"
+):
+    write_access(user)
+    line, bank, counterpart, amount, invoice = validate_statement_entry(
+        db, user, line_id, payload, lock=True
+    )
+    received = line.amount > 0
+    voucher = post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="receipt" if received else "payment",
+            date=line.date,
+            description=payload.description.strip(),
+            request_key=f"statement-{line.id}",
+            lines=[
+                LineInput(
+                    account_id=bank.id,
+                    debit=amount if received else Decimal(0),
+                    credit=Decimal(0) if received else amount,
+                ),
+                LineInput(
+                    account_id=counterpart.id,
+                    debit=Decimal(0) if received else amount,
+                    credit=amount if received else Decimal(0),
+                ),
+            ],
+        ),
+        source=source,
+    )
+    bank_entry = db.scalar(
+        select(Entry).where(
+            Entry.voucher_id == voucher.id,
+            Entry.account_id == bank.id,
+        )
+    )
+    if not bank_entry:
+        fail("The bank entry could not be created for this transaction.", 409)
+    if invoice:
+        invoice.paid += amount
+        db.add(
+            Settlement(invoice_id=invoice.id, voucher_id=voucher.id, amount=amount)
+        )
+    match_transaction(db, user, line.id, bank_entry.id)
+    audit(
+        db,
+        user,
+        "Bank statement entry recorded",
+        f"{line.reference or line.id} · {voucher.number}",
+    )
+    db.flush()
+    return voucher
 
 
 def unmatch_transaction(db, user, line_id):

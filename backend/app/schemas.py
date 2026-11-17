@@ -139,3 +139,13 @@ class StockInput(BaseModel):
 
 class ReconciliationMatch(BaseModel):
     entry_id: str
+
+
+class RecordStatementInput(BaseModel):
+    counterpart_account_id: str
+    description: str = Field(min_length=3, max_length=500)
+    invoice_id: str | None = None
+
+
+class StatementEntryDraftInput(RecordStatementInput):
+    line_id: str

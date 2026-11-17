@@ -67,6 +67,7 @@ from .models import (
 from .reconciliation import (
     import_statement,
     match_transaction,
+    record_statement_transaction,
     reconciliation_view,
     unmatch_transaction,
 )
@@ -81,6 +82,7 @@ from .schemas import (
     MemberInput,
     ProductInput,
     ReconciliationMatch,
+    RecordStatementInput,
     SettleInput,
     Setup,
     StockInput,
@@ -479,6 +481,23 @@ def match_bank_transaction(
     line = match_transaction(db, user, line_id, payload.entry_id)
     db.commit()
     return {"id": line.id, "status": line.status}
+
+
+@app.post("/api/reconciliation/{line_id}/record")
+def record_bank_transaction(
+    line_id: str,
+    payload: RecordStatementInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    voucher = record_statement_transaction(db, user, line_id, payload)
+    db.commit()
+    return {
+        "id": line_id,
+        "status": "matched",
+        "voucher_id": voucher.id,
+        "voucher_number": voucher.number,
+    }
 
 
 @app.post("/api/reconciliation/{line_id}/unmatch")

@@ -338,6 +338,8 @@ function DraftCard({
           {draft.status === "posted"
             ? draft.action === "reconciliation"
               ? "Statement transaction matched"
+              : draft.action === "statement_entry"
+                ? "Statement transaction recorded and matched"
               : "Posted to your books"
             : draft.status === "cancelled"
               ? "Draft cancelled"
@@ -471,6 +473,32 @@ function DraftCard({
             </div>
           </>
         )}
+        {draft.action === "statement_entry" && (
+          <>
+            <div className="draft-line">
+              <span>Bank or cash account</span>
+              <strong>{String(payload.bank)}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Statement amount</span>
+              <strong>{currency(String(payload.statement_amount))}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Offset account</span>
+              <strong>{String(payload.counterpart)}</strong>
+            </div>
+            {payload.invoice_number && (
+              <div className="draft-line">
+                <span>Invoice allocation</span>
+                <strong>{String(payload.invoice_number)}</strong>
+              </div>
+            )}
+            <div className="draft-line">
+              <span>Statement detail</span>
+              <strong>{String(payload.statement_description)}</strong>
+            </div>
+          </>
+        )}
         {payload.total !== undefined && draft.action !== "settlement" && (
           <div className="draft-line">
             <strong>Total</strong>
@@ -494,6 +522,8 @@ function DraftCard({
               <Check size={15} />
               {draft.action === "reconciliation"
                 ? "Confirm match"
+                : draft.action === "statement_entry"
+                  ? "Record & match"
                 : draft.action === "settlement"
                   ? payload.kind === "sale"
                     ? "Confirm receipt"

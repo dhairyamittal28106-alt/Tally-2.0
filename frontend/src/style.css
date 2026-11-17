@@ -1339,6 +1339,15 @@ tfoot td {
   font-size: 10px;
   max-width: 130px;
 }
+.ledger-filters {
+  align-items: end;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.ledger-filters .secondary {
+  padding: 8px 12px;
+  font-size: 11px;
+}
 .report-content {
   padding: 28px;
 }

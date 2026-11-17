@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Search, ArrowUpRight, Printer, Undo2 } from "lucide-react";
+import { Plus, Search, ArrowUpRight, Printer, Undo2, Download } from "lucide-react";
 import {
   api,
   currency,
@@ -121,6 +121,7 @@ function Ledger({
   onClose: () => void;
 }) {
   const [data, setData] = useState<{
+    opening: string;
     closing: string;
     rows: {
       id: string;
@@ -133,24 +134,54 @@ function Ledger({
     }[];
   } | null>(null);
   const [error, setError] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   useEffect(() => {
-    api<typeof data>(`/accounts/${account.id}/ledger`)
-      .then(setData)
-      .catch((e) => setError(e.message));
-  }, [account.id]);
+    let active = true;
+    setData(null);
+    setError("");
+    const params = new URLSearchParams({
+      ...(start ? { start } : {}),
+      ...(end ? { end } : {}),
+    });
+    api<typeof data>(`/accounts/${account.id}/ledger?${params}`)
+      .then((value) => {
+        if (active) setData(value);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [account.id, start, end]);
+  const exportParams = new URLSearchParams({
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+  });
   return (
     <Modal title={`${account.name} · Ledger`} onClose={onClose} wide>
       <ErrorBox error={error} />
+      <div className="date-range ledger-filters">
+        <label>
+          From
+          <input aria-label="Ledger start date" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <label>
+          To
+          <input aria-label="Ledger end date" type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+        </label>
+        <a className="secondary" href={`/api/accounts/${account.id}/ledger/export?${exportParams}`}>
+          <Download size={15} /> Export CSV
+        </a>
+      </div>
       {!data ? (
         <Loading />
       ) : (
         <>
           <div className="ledger-balance">
-            <span>Closing balance</span>
-            <strong>
-              {currency(Math.abs(Number(data.closing)))}{" "}
-              {Number(data.closing) >= 0 ? "Dr" : "Cr"}
-            </strong>
+            <span>Opening balance: <strong>{currency(Math.abs(Number(data.opening)))} {Number(data.opening) >= 0 ? "Dr" : "Cr"}</strong></span>
+            <span>Closing balance: <strong>{currency(Math.abs(Number(data.closing)))} {Number(data.closing) >= 0 ? "Dr" : "Cr"}</strong></span>
           </div>
           <div className="table-wrap">
             <table>

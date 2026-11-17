@@ -272,6 +272,8 @@ def ledger(
     user=Depends(current_user),
     db=Depends(get_db),
 ):
+    if start and end and start > end:
+        fail("Start date must not be after end date.")
     acc = account(db, user, account_id)
     query = (
         select(Entry, Voucher)
@@ -304,6 +306,48 @@ def ledger(
         "closing": str(balance),
         "rows": rows,
     }
+
+
+@app.get("/api/accounts/{account_id}/ledger/export")
+def export_ledger(
+    account_id: str,
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    data = ledger(account_id, start, end, user, db)
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    def safe(value):
+        text_value = str(value)
+        if text_value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+            return "'" + text_value
+        return text_value
+
+    writer.writerow([safe(data["name"]), "Account ledger"])
+    writer.writerow(["Opening balance", data["opening"]])
+    writer.writerow(["Date", "Entry", "Description", "Debit", "Credit", "Balance"])
+    for row in data["rows"]:
+        writer.writerow(
+            [
+                safe(row["date"]),
+                safe(row["number"]),
+                safe(row["description"]),
+                row["debit"],
+                row["credit"],
+                row["balance"],
+            ]
+        )
+    writer.writerow(["Closing balance", data["closing"]])
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="audit-account-ledger.csv"'
+        },
+    )
 
 
 @app.get("/api/vouchers")

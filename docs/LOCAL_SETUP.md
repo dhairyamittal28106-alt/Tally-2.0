@@ -78,6 +78,7 @@ Without an API key and model, the app explicitly displays **Local commands · no
 - `Compare this month` or `Why did profit fall this month?`
 - `Show inventory` or `How much stock do we have?`
 - `Record 12000 Rent from HDFC Bank today`
+- `Reverse voucher V-123 on 2026-11-18`
 
 Local mode is not a language model and does not support arbitrary conversation or document understanding.
 

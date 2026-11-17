@@ -668,6 +668,46 @@ def execute_tool(db, user, name, arguments):
 def local_reply(db, user, message):
     lower = message.lower().strip()
     prefix = "Local command mode · no AI model connected.\n\n"
+    reversal_match = re.fullmatch(
+        r"reverse(?: voucher)?\s+([a-z0-9-]+)(?:\s+on\s+(\d{4}-\d{2}-\d{2}))?[.!]?",
+        lower,
+        flags=re.I,
+    )
+    if reversal_match:
+        reference, reversal_date = reversal_match.groups()
+        matches = [
+            item
+            for item in execute_tool(db, user, "search_vouchers", {"query": reference})[
+                "vouchers"
+            ]
+            if item["number"].lower() == reference.lower()
+        ]
+        if len(matches) != 1:
+            return (
+                prefix
+                + (
+                    f"I found more than one voucher matching {reference}. Use its exact voucher number."
+                    if matches
+                    else f"I could not find voucher {reference} in this company."
+                ),
+                None,
+                None,
+            )
+        draft = prepare(
+            db,
+            user,
+            "reversal",
+            {
+                "voucher_id": matches[0]["id"],
+                "reversal_date": reversal_date or str(date.today()),
+            },
+        )
+        return (
+            prefix
+            + f"Reversal draft prepared for {matches[0]['number']}. Review the original entry and reversal effects below. Nothing has been posted.",
+            None,
+            draft["id"],
+        )
     if "reconcil" in lower or "statement match" in lower:
         bank_accounts = [
             x for x in balances(db, user) if x["category"] in ("bank", "cash")
@@ -865,7 +905,7 @@ def local_reply(db, user, message):
         return prefix + "\n".join(lines), {"accounts": records}, None
     return (
         prefix
-        + "Supported local commands:\n• Show my profit and loss\n• Who owes us money?\n• Show account balances\n• Record 12000 Rent from HDFC Bank today\n\nFor broader conversation and invoice drafting, configure ANTHROPIC_API_KEY and AI_MODEL in the backend environment. Local commands are deterministic and are not an AI model.",
+        + "Supported local commands:\n• Show my profit and loss\n• Who owes us money?\n• Show account balances\n• Record 12000 Rent from HDFC Bank today\n• Reverse voucher V-123 on 2026-11-18\n\nFor broader conversation and invoice drafting, configure ANTHROPIC_API_KEY and AI_MODEL in the backend environment. Local commands are deterministic and are not an AI model.",
         None,
         None,
     )

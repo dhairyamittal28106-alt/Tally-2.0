@@ -22,9 +22,9 @@ Audit is not just an inventory tracker or a chatbot that explains accounting. Th
 
 ## Working development release
 
-Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial and multi-invoice settlements, commercial credit/debit adjustment notes, receivable and payable aging, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation suggestions, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
+Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial and multi-invoice settlements, commercial credit/debit adjustment notes, receivable and payable aging, an invoice-based cash forecast, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation suggestions, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
 
-The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, stock-movement, and reconciliation-match drafts, bank reconciliation lookups, and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, and reconciliation status. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
+The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, stock-movement, and reconciliation-match drafts, bank reconciliation lookups, an invoice-based cash forecast, and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, reconciliation status, and cash forecasts. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
 
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 
@@ -51,6 +51,7 @@ The project will begin as a substantial third–fourth-year student implementati
 | Create a sales invoice | Select a customer and enter invoice lines | “Prepare an invoice for Mehta Traders using the same items as their last order.” |
 | Inspect a ledger | Open an account and choose a date range | “Show Sharma Traders’ transactions for this month.” |
 | Check receivables | Open the outstanding invoices report | “Who owes us money, and which payments are overdue?” |
+| Plan near-term cash | Open Cash forecast in Reports | “Show the cash forecast from invoices due soon.” |
 | Understand performance | Open profit and loss and compare periods | “Why did profit fall this month?” |
 | Process a purchase bill | Enter supplier and bill details | Upload a bill and ask: “Read this and prepare the purchase entry.” |
 | Reconcile banking | Review statement lines and matches | “Suggest matches for this bank statement and show what is unmatched.” |
@@ -67,6 +68,7 @@ Users should be able to switch methods at any point. For example, the assistant 
 - Payment, receipt, journal, contra, and opening vouchers.
 - Period locks, traceable corrections, and reversal entries.
 - Trial balance, profit and loss, balance sheet, and cash-flow reporting.
+- Invoice-based cash forecast using current cash/bank ledgers and open invoice due dates; a full cash-flow statement remains planned.
 
 ### Sales, purchases, and outstanding balances
 
@@ -90,6 +92,7 @@ Inventory is one module of Audit; it does not define the whole application.
 - Bank and cash accounts.
 - Statement imports and reconciliation suggestions.
 - Business dashboards with reports that link back to source entries.
+- Invoice-based cash projection grouped by due date, with the assumptions shown in the report.
 - Date filters, comparisons, and CSV exports.
 
 ### AI and voice

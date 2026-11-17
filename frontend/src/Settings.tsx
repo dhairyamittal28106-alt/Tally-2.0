@@ -152,8 +152,9 @@ export default function Settings({
               the allowance.
             </p>
             <p className="small muted">
-              Voice currently uses browser speech recognition. Local Whisper
-              transcription and scanned-document OCR are future milestones.
+              Voice currently uses browser speech recognition, which may send
+              audio to the browser provider. Scanned-document OCR remains a
+              future milestone.
             </p>
           </section>
           <section className="panel settings-card full-width">

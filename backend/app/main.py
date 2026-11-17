@@ -28,6 +28,7 @@ from .accounting import (
     account,
     audit,
     balances,
+    cash_forecast,
     fail,
     invoice_list,
     post_invoice,
@@ -512,6 +513,11 @@ def invoice_aging(
     db=Depends(get_db),
 ):
     return aging_report(db, user, as_of or date.today(), kind)
+
+
+@app.get("/api/reports/cash-forecast")
+def invoice_cash_forecast(user=Depends(current_user), db=Depends(get_db)):
+    return cash_forecast(db, user)
 
 
 @app.get("/api/reports/export")

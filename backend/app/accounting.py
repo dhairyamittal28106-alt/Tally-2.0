@@ -936,6 +936,106 @@ def aging_report(db, user, as_of, kind):
     }
 
 
+def cash_forecast(db, user):
+    as_of = date.today()
+    account_rows = balances(db, user, end=as_of)
+    opening_cash = sum(
+        (
+            Decimal(row["balance"])
+            for row in account_rows
+            if row["category"] in ("cash", "bank")
+        ),
+        ZERO,
+    )
+    definitions = [
+        ("overdue", "Overdue"),
+        ("today", "Due today"),
+        ("next_7", "Next 7 days"),
+        ("next_30", "8–30 days"),
+        ("later", "Beyond 30 days"),
+    ]
+    buckets = {
+        key: {
+            "key": key,
+            "label": label,
+            "receivables": ZERO,
+            "payables": ZERO,
+            "net": ZERO,
+            "projected_cash": ZERO,
+            "invoices": [],
+        }
+        for key, label in definitions
+    }
+    receivables = ZERO
+    payables = ZERO
+    invoice_count = 0
+    invoices = list(db.scalars(
+        select(Invoice)
+        .where(Invoice.company_id == user.company_id, Invoice.date <= as_of)
+        .order_by(Invoice.due_date, Invoice.number)
+    ))
+    party_names = {
+        item.id: item.name
+        for item in db.scalars(
+            select(Account).where(
+                Account.company_id == user.company_id,
+                Account.id.in_({invoice.party_id for invoice in invoices}),
+            )
+        )
+    }
+    for invoice in invoices:
+        outstanding = invoice.total - invoice.paid - invoice.adjusted
+        if outstanding <= 0:
+            continue
+        invoice_count += 1
+        days = (invoice.due_date - as_of).days
+        key = (
+            "overdue"
+            if days < 0
+            else "today"
+            if days == 0
+            else "next_7"
+            if days <= 7
+            else "next_30"
+            if days <= 30
+            else "later"
+        )
+        bucket = buckets[key]
+        if invoice.kind == "sale":
+            bucket["receivables"] += outstanding
+            receivables += outstanding
+        else:
+            bucket["payables"] += outstanding
+            payables += outstanding
+        if len(bucket["invoices"]) < 500:
+            bucket["invoices"].append(
+                {
+                    "number": invoice.number,
+                    "kind": invoice.kind,
+                    "party": party_names.get(invoice.party_id, "Unknown account"),
+                    "due_date": str(invoice.due_date),
+                    "outstanding": str(outstanding),
+                }
+            )
+    projected = opening_cash
+    for bucket in buckets.values():
+        bucket["net"] = bucket["receivables"] - bucket["payables"]
+        projected += bucket["net"]
+        bucket["projected_cash"] = projected
+        for amount_key in ("receivables", "payables", "net", "projected_cash"):
+            bucket[amount_key] = str(bucket[amount_key])
+    return {
+        "as_of": str(as_of),
+        "opening_cash": str(opening_cash),
+        "receivables": str(receivables),
+        "payables": str(payables),
+        "buckets": list(buckets.values()),
+        "invoice_detail_limit": 500,
+        "invoice_details_truncated": invoice_count
+        > sum(len(bucket["invoices"]) for bucket in buckets.values()),
+    }
+
+
 def seed_accounts(db, company_id):
     entries = [
         ("Cash", "asset", "cash"),

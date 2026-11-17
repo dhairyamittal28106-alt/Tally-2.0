@@ -165,6 +165,29 @@ export type AgingReport = {
     }[];
   }[];
 };
+export type CashForecast = {
+  as_of: string;
+  opening_cash: string;
+  receivables: string;
+  payables: string;
+  invoice_detail_limit: number;
+  invoice_details_truncated: boolean;
+  buckets: {
+    key: string;
+    label: string;
+    receivables: string;
+    payables: string;
+    net: string;
+    projected_cash: string;
+    invoices: {
+      number: string;
+      kind: string;
+      party: string;
+      due_date: string;
+      outstanding: string;
+    }[];
+  }[];
+};
 export type Dashboard = {
   month: string;
   income: string;

@@ -439,9 +439,10 @@ export default function App() {
             </p>
             <h3>Know this release</h3>
             <p>
-              This is an accounting-first development release. Stock valuation,
-              bank reconciliation, statutory tax filing, scanned-document OCR,
-              and invoice credit notes are not implemented yet.
+              This is an accounting-first development release with inventory,
+              bank reconciliation, invoice adjustments, and an invoice-based
+              cash forecast. Forecasts assume invoices are paid on time. Statutory
+              tax filing and scanned-document OCR are not implemented.
             </p>
             <button
               className="primary"

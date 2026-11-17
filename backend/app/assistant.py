@@ -14,6 +14,7 @@ from .accounting import (
     aging_report,
     audit,
     balances,
+    cash_forecast,
     fail,
     invoice_list,
     invoice_values,
@@ -338,6 +339,11 @@ TOOLS = [
         },
     },
     {
+        "name": "cash_forecast",
+        "description": "Estimate cash position from current bank and cash ledgers plus open invoice due dates. This is a scenario, not a prediction of actual collections or payments.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "inventory_status",
         "description": "Read current product quantities, warehouse positions, weighted average costs, inventory value, and low-stock alerts.",
         "input_schema": {"type": "object", "properties": {}},
@@ -419,6 +425,8 @@ def execute_tool(db, user, name, arguments):
             else date.today()
         )
         return aging_report(db, user, as_of, arguments["kind"])
+    if name == "cash_forecast":
+        return cash_forecast(db, user)
     if name == "inventory_status":
         return inventory_snapshot(db, user)
     if name == "reconciliation_status":
@@ -501,6 +509,14 @@ def local_reply(db, user, message):
         return (
             prefix
             + f"{label} as of {data['as_of']}: ₹{Decimal(data['total']):,.2f} outstanding. Not due: ₹{Decimal(data['buckets']['not_due']):,.2f}; 1–30 days: ₹{Decimal(data['buckets']['1_30']):,.2f}; 31–60 days: ₹{Decimal(data['buckets']['31_60']):,.2f}; 61–90 days: ₹{Decimal(data['buckets']['61_90']):,.2f}; over 90 days: ₹{Decimal(data['buckets']['over_90']):,.2f}.",
+            data,
+            None,
+        )
+    if any(word in lower for word in ("cash forecast", "cashflow forecast", "cash flow forecast")):
+        data = cash_forecast(db, user)
+        return (
+            prefix
+            + f"Cash and bank balance: ₹{Decimal(data['opening_cash']):,.2f}. Open invoices: ₹{Decimal(data['receivables']):,.2f} receivable and ₹{Decimal(data['payables']):,.2f} payable. The projection is based on invoice due dates and assumes every open amount is paid on time; it is not a prediction of actual cash movement.",
             data,
             None,
         )

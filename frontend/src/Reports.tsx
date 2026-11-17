@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type Report } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type CashForecast, type Report } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -15,9 +15,11 @@ export default function Reports({
   const [tab, setTab] = useState("Profit & loss");
   const [data, setData] = useState<Report | null>(null);
   const [aging, setAging] = useState<AgingReport | null>(null);
+  const [forecast, setForecast] = useState<CashForecast | null>(null);
   const [agingKind, setAgingKind] = useState("sale");
   const [asOf, setAsOf] = useState(today());
   const [agingError, setAgingError] = useState("");
+  const [forecastError, setForecastError] = useState("");
   const [error, setError] = useState("");
   const query = new URLSearchParams({
     ...(start ? { start } : {}),
@@ -54,6 +56,22 @@ export default function Reports({
       active = false;
     };
   }, [agingKind, asOf, revision, tab]);
+  useEffect(() => {
+    if (tab !== "Cash forecast") return;
+    let active = true;
+    setForecast(null);
+    setForecastError("");
+    api<CashForecast>("/reports/cash-forecast")
+      .then((value) => {
+        if (active) setForecast(value);
+      })
+      .catch((e) => {
+        if (active) setForecastError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [revision, tab]);
   return (
     <>
       <div className="page-heading">
@@ -71,7 +89,7 @@ export default function Reports({
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance", "Aging"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash forecast"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -81,7 +99,7 @@ export default function Reports({
               </button>
             ))}
           </div>
-          {tab !== "Aging" && <div className="date-range">
+          {tab !== "Aging" && tab !== "Cash forecast" && <div className="date-range">
             <label>
               From
               <input
@@ -308,6 +326,70 @@ export default function Reports({
                           </tbody>
                         </table>
                         {!aging.parties.length && <p className="muted aging-empty">No outstanding invoices for this report.</p>}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              {tab === "Cash forecast" && (
+                <>
+                  <div className="report-title aging-title">
+                    <div>
+                      <h2>Invoice-based cash forecast</h2>
+                      <span>Current liquid balances plus open invoices by due date · as of {displayDate(forecast?.as_of || today())}</span>
+                    </div>
+                  </div>
+                  <ErrorBox error={forecastError} />
+                  {forecastError ? null : !forecast ? (
+                    <Loading />
+                  ) : (
+                    <>
+                      <div className="mini-metrics aging-metrics">
+                        <div><span>Cash & bank today</span><strong>{currency(forecast.opening_cash)}</strong></div>
+                        <div><span>Open receivables</span><strong>{currency(forecast.receivables)}</strong></div>
+                        <div><span>Open payables</span><strong>{currency(forecast.payables)}</strong></div>
+                      </div>
+                      <div className="form-note">
+                        Each projected balance assumes invoices are paid in full on their due date; overdue invoices are assumed to clear immediately in the first period. The estimate excludes unbilled sales, future expenses, and collection delays, so use it as a planning scenario rather than a prediction.
+                      </div>
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr><th>Due period</th><th className="right">Receivables</th><th className="right">Payables</th><th className="right">Net change</th><th className="right">Projected balance</th></tr>
+                          </thead>
+                          <tbody>
+                            {forecast.buckets.map((bucket) => (
+                              <tr key={bucket.key}>
+                                <td className="strong">{bucket.label}</td>
+                                <td className="right">{currency(bucket.receivables)}</td>
+                                <td className="right">{currency(bucket.payables)}</td>
+                                <td className="right">{currency(bucket.net)}</td>
+                                <td className="right strong">{currency(bucket.projected_cash)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="report-title aging-title">
+                        <div><h2>Open invoices included</h2></div>
+                      </div>
+                      {forecast.invoice_details_truncated && <p className="muted aging-empty">Showing up to {forecast.invoice_detail_limit} invoices per due period. Totals above include all open invoices.</p>}
+                      <div className="table-wrap">
+                        <table>
+                          <thead><tr><th>Invoice</th><th>Party</th><th>Type</th><th>Due date</th><th className="right">Outstanding</th></tr></thead>
+                          <tbody>
+                            {forecast.buckets.flatMap((bucket) => bucket.invoices.map((invoice) => (
+                              <tr key={`${bucket.key}-${invoice.number}`}>
+                                <td className="strong">{invoice.number}</td>
+                                <td>{invoice.party}</td>
+                                <td className="capitalize">{invoice.kind === "sale" ? "Receivable" : "Payable"}</td>
+                                <td>{displayDate(invoice.due_date)}</td>
+                                <td className="right">{currency(invoice.outstanding)}</td>
+                              </tr>
+                            )))}
+                          </tbody>
+                        </table>
+                        {!forecast.buckets.some((bucket) => bucket.invoices.length) && <p className="muted aging-empty">No open invoices to project.</p>}
                       </div>
                     </>
                   )}

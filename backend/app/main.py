@@ -1,0 +1,575 @@
+import csv
+import io
+import os
+import time
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pypdf import PdfReader
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+
+from .accounting import (
+    account,
+    audit,
+    balances,
+    fail,
+    invoice_list,
+    post_invoice,
+    post_voucher,
+    report,
+    reverse_voucher,
+    seed_accounts,
+    seed_demo,
+    serialize_voucher,
+    settle_invoice,
+    write_access,
+)
+from .assistant import confirm, draft_view, message_view, provider_mode, respond
+from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
+from .database import Base, engine, get_db
+from .models import (
+    Account,
+    Audit,
+    ChatMessage,
+    Company,
+    Draft,
+    Entry,
+    LoginSession,
+    Usage,
+    User,
+    Voucher,
+)
+from .schemas import (
+    AccountInput,
+    ChatInput,
+    InvoiceInput,
+    LockInput,
+    Login,
+    MemberInput,
+    SettleInput,
+    Setup,
+    VoucherInput,
+)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    yield
+
+
+app = FastAPI(title="Audit API", version="0.1.0", lifespan=lifespan)
+attempts = {}
+
+
+@app.middleware("http")
+async def protect_origin(request: Request, call_next):
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        allowed = os.getenv(
+            "ALLOWED_ORIGINS",
+            "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://localhost:8000",
+        ).split(",")
+        if origin and origin not in allowed:
+            return JSONResponse(
+                {"detail": "This origin is not allowed."}, status_code=403
+            )
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(IntegrityError)
+async def conflict_handler(request, exc):
+    return JSONResponse(
+        {
+            "detail": "This record already exists or conflicts with another request. Refresh and try again."
+        },
+        status_code=409,
+    )
+
+
+def limited(request, action):
+    key = (request.client.host if request.client else "local", action)
+    now = time.monotonic()
+    recent = [x for x in attempts.get(key, []) if now - x < 60]
+    if len(recent) >= 12:
+        fail("Too many attempts. Please wait a minute.", 429)
+    attempts[key] = recent + [now]
+
+
+def identity(db, user):
+    company = db.get(Company, user.company_id)
+    return {
+        "user": {
+            "id": user.id,
+            "name": user.name,
+            "email": user.email,
+            "role": user.role,
+        },
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "currency": company.currency,
+            "demo": company.demo,
+            "financial_year_start": str(company.financial_year_start),
+            "locked_through": str(company.locked_through)
+            if company.locked_through
+            else None,
+        },
+        "assistant_mode": provider_mode(),
+    }
+
+
+@app.get("/api/health")
+def health(db=Depends(get_db)):
+    db.execute(select(1))
+    return {"status": "ok", "application": "Audit"}
+
+
+@app.post("/api/auth/setup")
+def setup(payload: Setup, request: Request, response: Response, db=Depends(get_db)):
+    limited(request, "auth")
+    email = payload.email.strip().lower()
+    if db.scalar(select(User).where(User.email == email)):
+        fail("That email already has an account. Please sign in.", 409)
+    today = date.today()
+    start = date(today.year if today.month >= 4 else today.year - 1, 4, 1)
+    company = Company(
+        name=payload.company.strip(), financial_year_start=start, demo=payload.demo
+    )
+    db.add(company)
+    db.flush()
+    user = User(
+        company_id=company.id,
+        name=payload.name.strip(),
+        email=email,
+        password_hash=password_hash(payload.password),
+        role="owner",
+    )
+    db.add(user)
+    db.flush()
+    seed_accounts(db, company.id)
+    if payload.demo:
+        seed_demo(db, user)
+    audit(db, user, "Company created", company.name)
+    sign_in(db, user, response)
+    db.commit()
+    return identity(db, user)
+
+
+@app.post("/api/auth/login")
+def login(payload: Login, request: Request, response: Response, db=Depends(get_db)):
+    limited(request, "auth")
+    user = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
+    if not user or not password_matches(user.password_hash, payload.password):
+        fail("Email or password is incorrect.", 401)
+    sign_in(db, user, response)
+    db.commit()
+    return identity(db, user)
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response, db=Depends(get_db)):
+    token = request.cookies.get("audit_session")
+    session = db.get(LoginSession, digest(token)) if token else None
+    if session:
+        db.delete(session)
+        db.commit()
+    response.delete_cookie("audit_session", path="/")
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me(user=Depends(current_user), db=Depends(get_db)):
+    return identity(db, user)
+
+
+@app.get("/api/accounts")
+def accounts(user=Depends(current_user), db=Depends(get_db)):
+    return balances(db, user)
+
+
+@app.post("/api/accounts")
+def create_account(
+    payload: AccountInput, user=Depends(current_user), db=Depends(get_db)
+):
+    write_access(user)
+    expected = {
+        "bank": "asset",
+        "cash": "asset",
+        "customer": "asset",
+        "supplier": "liability",
+        "capital": "equity",
+    }
+    if payload.category in expected and payload.kind != expected[payload.category]:
+        fail(
+            f"{payload.category.title()} accounts must have type {expected[payload.category]}."
+        )
+    if not payload.name.strip():
+        fail("Account name is required.")
+    if db.scalar(
+        select(Account).where(
+            Account.company_id == user.company_id,
+            func.lower(Account.name) == payload.name.strip().lower(),
+        )
+    ):
+        fail("An account with that name already exists.", 409)
+    entry = Account(
+        company_id=user.company_id,
+        **{**payload.model_dump(), "name": payload.name.strip()},
+    )
+    db.add(entry)
+    audit(db, user, "Account created", entry.name)
+    db.commit()
+    return {"id": entry.id}
+
+
+@app.get("/api/accounts/{account_id}/ledger")
+def ledger(
+    account_id: str,
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    acc = account(db, user, account_id)
+    query = (
+        select(Entry, Voucher)
+        .join(Voucher, Entry.voucher_id == Voucher.id)
+        .where(Entry.account_id == acc.id, Voucher.company_id == user.company_id)
+    )
+    records = db.execute(query.order_by(Voucher.date, Voucher.created_at)).all()
+    balance, opening, rows = Decimal(0), Decimal(0), []
+    for entry, voucher in records:
+        if end and voucher.date > end:
+            continue
+        balance += entry.debit - entry.credit
+        if start and voucher.date < start:
+            opening = balance
+            continue
+        rows.append(
+            {
+                "id": entry.id,
+                "date": str(voucher.date),
+                "number": voucher.number,
+                "description": voucher.description,
+                "debit": str(entry.debit),
+                "credit": str(entry.credit),
+                "balance": str(balance),
+            }
+        )
+    return {
+        "name": acc.name,
+        "opening": str(opening),
+        "closing": str(balance),
+        "rows": rows,
+    }
+
+
+@app.get("/api/vouchers")
+def vouchers(user=Depends(current_user), db=Depends(get_db)):
+    records = db.scalars(
+        select(Voucher)
+        .where(Voucher.company_id == user.company_id)
+        .order_by(Voucher.date.desc(), Voucher.created_at.desc())
+        .limit(500)
+    )
+    return [serialize_voucher(db, user, x) for x in records]
+
+
+@app.post("/api/vouchers")
+def create_voucher(
+    payload: VoucherInput, user=Depends(current_user), db=Depends(get_db)
+):
+    voucher = post_voucher(db, user, payload)
+    db.commit()
+    return serialize_voucher(db, user, voucher)
+
+
+@app.post("/api/vouchers/{voucher_id}/reverse")
+def reverse(
+    voucher_id: str, reversal_date: date, user=Depends(current_user), db=Depends(get_db)
+):
+    voucher = reverse_voucher(db, user, voucher_id, reversal_date)
+    db.commit()
+    return {"id": voucher.id}
+
+
+@app.get("/api/invoices")
+def invoices(user=Depends(current_user), db=Depends(get_db)):
+    return invoice_list(db, user)
+
+
+@app.post("/api/invoices")
+def create_invoice(
+    payload: InvoiceInput, user=Depends(current_user), db=Depends(get_db)
+):
+    invoice = post_invoice(db, user, payload)
+    db.commit()
+    return {"id": invoice.id, "number": invoice.number}
+
+
+@app.post("/api/invoices/{invoice_id}/settle")
+def settle(
+    invoice_id: str,
+    payload: SettleInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    voucher = settle_invoice(db, user, invoice_id, payload)
+    db.commit()
+    return {"id": voucher.id}
+
+
+@app.get("/api/reports")
+def reports(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    return report(db, user, start, end)
+
+
+@app.get("/api/reports/export")
+def export(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    result = report(db, user, start, end)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Account", "Type", "Debits", "Credits", "Net debit balance"])
+    for row in result["accounts"]:
+        name = row["name"]
+        if name.startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+            name = "'" + name
+        writer.writerow(
+            [name, row["kind"], row["debit"], row["credit"], row["balance"]]
+        )
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="audit-trial-balance.csv"'
+        },
+    )
+
+
+@app.get("/api/dashboard")
+def dashboard(user=Depends(current_user), db=Depends(get_db)):
+    today = date.today()
+    first = today.replace(day=1)
+    current = report(db, user, first, today)
+    all_accounts = balances(db, user, end=today)
+    invs = invoice_list(db, user)
+    receivables = sum(
+        (Decimal(x["outstanding"]) for x in invs if x["kind"] == "sale"), Decimal(0)
+    )
+    payables = sum(
+        (Decimal(x["outstanding"]) for x in invs if x["kind"] == "purchase"), Decimal(0)
+    )
+    cash = sum(
+        (
+            Decimal(x["balance"])
+            for x in all_accounts
+            if x["category"] in ("cash", "bank")
+        ),
+        Decimal(0),
+    )
+    trend = []
+    for offset in range(5, -1, -1):
+        month_index = today.year * 12 + today.month - 1 - offset
+        year, month = divmod(month_index, 12)
+        start = date(year, month + 1, 1)
+        next_index = month_index + 1
+        ny, nm = divmod(next_index, 12)
+        end = min(today, date(ny, nm + 1, 1) - timedelta(days=1))
+        values = report(db, user, start, end)
+        trend.append(
+            {
+                "month": start.strftime("%b"),
+                "income": values["income"],
+                "expenses": values["expenses"],
+            }
+        )
+    recent = db.scalars(
+        select(Voucher)
+        .where(Voucher.company_id == user.company_id)
+        .order_by(Voucher.created_at.desc())
+        .limit(6)
+    )
+    return {
+        "month": today.strftime("%B %Y"),
+        "income": current["income"],
+        "expenses": current["expenses"],
+        "profit": current["profit"],
+        "cash": str(cash),
+        "receivables": str(receivables),
+        "payables": str(payables),
+        "trend": trend,
+        "recent": [serialize_voucher(db, user, x) for x in recent],
+        "invoices": [x for x in invs if Decimal(x["outstanding"]) > 0][:5],
+        "expenses_by_account": [
+            x
+            for x in current["accounts"]
+            if x["kind"] == "expense" and Decimal(x["balance"]) > 0
+        ],
+    }
+
+
+@app.get("/api/assistant/messages")
+def chat_history(user=Depends(current_user), db=Depends(get_db)):
+    messages = list(
+        db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.user_id == user.id)
+            .order_by(ChatMessage.created_at.desc())
+            .limit(60)
+        )
+    )[::-1]
+    return [message_view(db, user, x) for x in messages]
+
+
+@app.post("/api/assistant/messages")
+def chat(
+    payload: ChatInput, request: Request, user=Depends(current_user), db=Depends(get_db)
+):
+    limited(request, f"chat-{user.id}")
+    result = respond(db, user, payload.message)
+    db.commit()
+    return result
+
+
+@app.post("/api/assistant/drafts/{draft_id}/confirm")
+def approve(draft_id: str, user=Depends(current_user), db=Depends(get_db)):
+    result = confirm(db, user, draft_id)
+    db.commit()
+    return result
+
+
+@app.post("/api/assistant/drafts/{draft_id}/cancel")
+def cancel(draft_id: str, user=Depends(current_user), db=Depends(get_db)):
+    draft = db.scalar(
+        select(Draft)
+        .where(
+            Draft.id == draft_id,
+            Draft.company_id == user.company_id,
+            Draft.user_id == user.id,
+        )
+        .with_for_update()
+    )
+    if not draft:
+        fail("Draft not found.", 404)
+    if draft.status != "pending":
+        fail("Only pending drafts can be cancelled.", 409)
+    draft.status = "cancelled"
+    audit(db, user, "Assistant draft cancelled", draft.id)
+    db.commit()
+    return draft_view(db, user, draft)
+
+
+@app.post("/api/documents/extract")
+def extract(file: UploadFile = File(...), user=Depends(current_user)):
+    contents = file.file.read(5 * 1024 * 1024 + 1)
+    if len(contents) > 5 * 1024 * 1024:
+        fail("Choose a PDF smaller than 5 MB.")
+    if not contents.startswith(b"%PDF"):
+        fail("Only text-based PDF files are supported in this release.")
+    try:
+        reader = PdfReader(io.BytesIO(contents))
+        if len(reader.pages) > 20:
+            fail("Choose a PDF with at most 20 pages.")
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)[:4500]
+    except HTTPException:
+        raise
+    except Exception:
+        fail("This PDF could not be read. It may be encrypted or damaged.")
+    if len(text.strip()) < 10:
+        fail("This PDF has no readable text. Scanned-image OCR is not available yet.")
+    return {"text": text, "filename": file.filename}
+
+
+@app.get("/api/settings")
+def settings(user=Depends(current_user), db=Depends(get_db)):
+    users = db.scalars(
+        select(User).where(User.company_id == user.company_id).order_by(User.name)
+    )
+    usage = db.execute(
+        select(
+            func.coalesce(func.sum(Usage.input_tokens), 0),
+            func.coalesce(func.sum(Usage.output_tokens), 0),
+        ).where(Usage.company_id == user.company_id)
+    ).one()
+    return {
+        **identity(db, user),
+        "members": [
+            {"id": x.id, "name": x.name, "email": x.email, "role": x.role}
+            for x in users
+        ],
+        "input_tokens": usage[0],
+        "output_tokens": usage[1],
+        "token_limit": int(os.getenv("AI_TOKEN_LIMIT", "1000000")),
+    }
+
+
+@app.post("/api/settings/members")
+def member(payload: MemberInput, user=Depends(owner), db=Depends(get_db)):
+    member = User(
+        company_id=user.company_id,
+        name=payload.name.strip(),
+        email=payload.email.strip().lower(),
+        password_hash=password_hash(payload.password),
+        role=payload.role,
+    )
+    db.add(member)
+    audit(db, user, "Member created", f"{member.email} · {member.role}")
+    db.commit()
+    return {"id": member.id}
+
+
+@app.post("/api/settings/period-lock")
+def period_lock(payload: LockInput, user=Depends(owner), db=Depends(get_db)):
+    company = db.get(Company, user.company_id)
+    company.locked_through = payload.locked_through
+    audit(db, user, "Period lock changed", str(payload.locked_through or "Unlocked"))
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/audit")
+def activity(user=Depends(current_user), db=Depends(get_db)):
+    rows = db.execute(
+        select(Audit, User.name)
+        .join(User, Audit.user_id == User.id)
+        .where(Audit.company_id == user.company_id)
+        .order_by(Audit.created_at.desc())
+        .limit(200)
+    )
+    return [
+        {
+            "id": entry.id,
+            "action": entry.action,
+            "detail": entry.detail,
+            "user": name,
+            "created_at": entry.created_at.isoformat(),
+        }
+        for entry, name in rows
+    ]
+
+
+frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if frontend.exists():
+    app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")

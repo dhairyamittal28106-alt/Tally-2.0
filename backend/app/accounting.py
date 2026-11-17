@@ -1,0 +1,639 @@
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import func, select, text
+
+from .models import Account, Audit, Company, Entry, Invoice, Settlement, Voucher
+from .schemas import InvoiceInput, LineInput, VoucherInput
+
+ZERO = Decimal("0.00")
+
+
+def money(value):
+    return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def fail(message, code=422):
+    raise HTTPException(code, message)
+
+
+def write_access(user):
+    if user.role == "viewer":
+        fail("Your role allows viewing only.", 403)
+
+
+def audit(db, user, action, detail):
+    db.add(
+        Audit(
+            company_id=user.company_id,
+            user_id=user.id,
+            action=action,
+            detail=detail[:500],
+        )
+    )
+
+
+def account(db, user, account_id):
+    found = db.scalar(
+        select(Account).where(
+            Account.id == account_id, Account.company_id == user.company_id
+        )
+    )
+    if not found:
+        fail("Account not found in this company.", 404)
+    return found
+
+
+def named_account(db, user, name):
+    found = db.scalar(
+        select(Account).where(
+            Account.company_id == user.company_id,
+            func.lower(Account.name) == name.lower(),
+        )
+    )
+    if not found:
+        fail(f'Create or select the account "{name}" first.')
+    return found
+
+
+def validate_date(db, user, entry_date):
+    company = db.get(Company, user.company_id)
+    if entry_date < company.financial_year_start:
+        fail("The date is before this company’s financial year start.")
+    if company.locked_through and entry_date <= company.locked_through:
+        fail("This accounting period is locked. Ask the owner to unlock it.")
+
+
+def validate_lines(db, user, lines):
+    debit, credit = ZERO, ZERO
+    for line in lines:
+        account(db, user, line.account_id)
+        if (line.debit > 0) == (line.credit > 0):
+            fail(
+                "Each line must have either a debit or a credit, never both or neither."
+            )
+        debit += line.debit
+        credit += line.credit
+    if debit != credit or debit <= 0:
+        fail("Debits and credits must be equal and greater than zero.")
+    return debit
+
+
+def post_voucher(
+    db, user, payload, source="manual", reverses_id=None, internal_kind=None
+):
+    write_access(user)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{user.company_id}:{payload.request_key}"},
+    )
+    existing = db.scalar(
+        select(Voucher).where(
+            Voucher.company_id == user.company_id,
+            Voucher.request_key == payload.request_key,
+        )
+    )
+    if existing:
+        previous = sorted((x.account_id, x.debit, x.credit) for x in existing.lines)
+        incoming = sorted((x.account_id, x.debit, x.credit) for x in payload.lines)
+        if (
+            previous != incoming
+            or existing.date != payload.date
+            or existing.description != payload.description
+            or existing.kind != (internal_kind or payload.kind)
+        ):
+            fail(
+                "This request key belongs to a different entry. Start a new entry.", 409
+            )
+        return existing
+    validate_date(db, user, payload.date)
+    validate_lines(db, user, payload.lines)
+    voucher = Voucher(
+        company_id=user.company_id,
+        number=f"V-{uuid4().hex[:10].upper()}",
+        kind=internal_kind or payload.kind,
+        date=payload.date,
+        description=payload.description,
+        source=source,
+        created_by=user.id,
+        request_key=payload.request_key,
+        reverses_id=reverses_id,
+    )
+    db.add(voucher)
+    db.flush()
+    for line in payload.lines:
+        db.add(
+            Entry(
+                voucher_id=voucher.id,
+                account_id=line.account_id,
+                debit=line.debit,
+                credit=line.credit,
+            )
+        )
+    audit(
+        db,
+        user,
+        "Voucher posted",
+        f"{voucher.number} · {voucher.description} · {source}",
+    )
+    db.flush()
+    return voucher
+
+
+def invoice_values(payload):
+    items, subtotal, tax = [], ZERO, ZERO
+    for item in payload.items:
+        base = money(item.quantity * item.rate)
+        item_tax = money(base * item.tax_rate / 100)
+        subtotal += base
+        tax += item_tax
+        items.append(
+            {
+                **item.model_dump(mode="json"),
+                "subtotal": str(base),
+                "tax": str(item_tax),
+                "total": str(base + item_tax),
+            }
+        )
+    if subtotal + tax <= 0 or subtotal + tax > Decimal("99999999999999.99"):
+        fail("Invoice total must be positive and within the supported amount range.")
+    return items, subtotal, tax
+
+
+def post_invoice(db, user, payload: InvoiceInput, source="manual"):
+    write_access(user)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{user.company_id}:{payload.request_key}"},
+    )
+    prior = db.scalar(
+        select(Voucher).where(
+            Voucher.company_id == user.company_id,
+            Voucher.request_key == payload.request_key,
+        )
+    )
+    if prior:
+        existing = db.scalar(select(Invoice).where(Invoice.voucher_id == prior.id))
+        if not existing:
+            fail(
+                "This request key has already been used for a different operation.", 409
+            )
+        incoming_items, _, _ = invoice_values(payload)
+        if (
+            existing.party_id != payload.party_id
+            or existing.kind != payload.kind
+            or existing.date != payload.date
+            or existing.due_date != payload.due_date
+            or existing.items != incoming_items
+        ):
+            fail(
+                "This request key belongs to a different invoice. Start a new invoice.",
+                409,
+            )
+        return existing
+    party = account(db, user, payload.party_id)
+    expected = "customer" if payload.kind == "sale" else "supplier"
+    if party.category != expected:
+        fail(f"Select a {expected} account for this invoice.")
+    if payload.due_date < payload.date:
+        fail("Due date cannot be before the invoice date.")
+    items, subtotal, tax = invoice_values(payload)
+    total = subtotal + tax
+    sales = payload.kind == "sale"
+    main = named_account(db, user, "Sales" if sales else "Purchases")
+    lines = [
+        LineInput(
+            account_id=party.id,
+            debit=total if sales else ZERO,
+            credit=ZERO if sales else total,
+        ),
+        LineInput(
+            account_id=main.id,
+            debit=ZERO if sales else subtotal,
+            credit=subtotal if sales else ZERO,
+        ),
+    ]
+    if tax:
+        tax_account = named_account(db, user, "Output Tax" if sales else "Input Tax")
+        lines.append(
+            LineInput(
+                account_id=tax_account.id,
+                debit=ZERO if sales else tax,
+                credit=tax if sales else ZERO,
+            )
+        )
+    voucher = post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="journal",
+            date=payload.date,
+            description=f"{'Sale to' if sales else 'Purchase from'} {party.name}",
+            lines=lines,
+            request_key=payload.request_key,
+        ),
+        source=source,
+        internal_kind=payload.kind,
+    )
+    invoice = Invoice(
+        company_id=user.company_id,
+        voucher_id=voucher.id,
+        party_id=party.id,
+        number=f"{'INV' if sales else 'BILL'}-{uuid4().hex[:8].upper()}",
+        kind=payload.kind,
+        date=payload.date,
+        due_date=payload.due_date,
+        items=items,
+        subtotal=subtotal,
+        tax=tax,
+        total=total,
+        paid=ZERO,
+    )
+    db.add(invoice)
+    db.flush()
+    return invoice
+
+
+def settle_invoice(db, user, invoice_id, payload):
+    write_access(user)
+    invoice = db.scalar(
+        select(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.company_id == user.company_id)
+        .with_for_update()
+    )
+    if not invoice:
+        fail("Invoice not found.", 404)
+    prior = db.scalar(
+        select(Voucher).where(
+            Voucher.company_id == user.company_id,
+            Voucher.request_key == payload.request_key,
+        )
+    )
+    if prior:
+        prior_settlement = db.scalar(
+            select(Settlement).where(
+                Settlement.voucher_id == prior.id, Settlement.invoice_id == invoice.id
+            )
+        )
+        if not prior_settlement:
+            fail("This request key has already been used.", 409)
+        if (
+            prior_settlement.amount != payload.amount
+            or prior.date != payload.date
+            or payload.account_id not in [x.account_id for x in prior.lines]
+        ):
+            fail("This request key belongs to a different payment.", 409)
+        return prior
+    bank = account(db, user, payload.account_id)
+    if bank.category not in ("bank", "cash"):
+        fail("Select a bank or cash account.")
+    if payload.amount > invoice.total - invoice.paid:
+        fail("Payment exceeds the invoice’s outstanding amount.")
+    if payload.date < invoice.date:
+        fail("Payment date cannot be before the invoice date.")
+    sale = invoice.kind == "sale"
+    lines = [
+        LineInput(
+            account_id=bank.id,
+            debit=payload.amount if sale else ZERO,
+            credit=ZERO if sale else payload.amount,
+        ),
+        LineInput(
+            account_id=invoice.party_id,
+            debit=ZERO if sale else payload.amount,
+            credit=payload.amount if sale else ZERO,
+        ),
+    ]
+    voucher = post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="receipt" if sale else "payment",
+            date=payload.date,
+            description=f"Settlement for {invoice.number}",
+            lines=lines,
+            request_key=payload.request_key,
+        ),
+    )
+    invoice.paid += payload.amount
+    db.add(
+        Settlement(invoice_id=invoice.id, voucher_id=voucher.id, amount=payload.amount)
+    )
+    db.flush()
+    return voucher
+
+
+def reverse_voucher(db, user, voucher_id, reversal_date):
+    write_access(user)
+    original = db.scalar(
+        select(Voucher)
+        .where(Voucher.id == voucher_id, Voucher.company_id == user.company_id)
+        .with_for_update()
+    )
+    if not original:
+        fail("Voucher not found.", 404)
+    if original.reverses_id or db.scalar(
+        select(Voucher).where(Voucher.reverses_id == original.id)
+    ):
+        fail("This voucher is a reversal or has already been reversed.")
+    if db.scalar(select(Invoice).where(Invoice.voucher_id == original.id)) or db.scalar(
+        select(Settlement).where(Settlement.voucher_id == original.id)
+    ):
+        fail(
+            "Invoice and settlement reversals require credit-note allocation, which is not available in this release."
+        )
+    if reversal_date < original.date:
+        fail("Reversal cannot predate the original voucher.")
+    return post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="journal",
+            date=reversal_date,
+            description=f"Reversal of {original.number}: {original.description}"[:500],
+            request_key=f"reverse-{original.id}",
+            lines=[
+                LineInput(account_id=x.account_id, debit=x.credit, credit=x.debit)
+                for x in original.lines
+            ],
+        ),
+        reverses_id=original.id,
+    )
+
+
+def balances(db, user, start=None, end=None):
+    query = (
+        select(Entry.account_id, func.sum(Entry.debit), func.sum(Entry.credit))
+        .join(Voucher, Voucher.id == Entry.voucher_id)
+        .where(Voucher.company_id == user.company_id)
+    )
+    if start:
+        query = query.where(Voucher.date >= start)
+    if end:
+        query = query.where(Voucher.date <= end)
+    totals = {
+        row[0]: (row[1], row[2]) for row in db.execute(query.group_by(Entry.account_id))
+    }
+    result = []
+    for acc in db.scalars(
+        select(Account)
+        .where(Account.company_id == user.company_id)
+        .order_by(Account.name)
+    ):
+        debit, credit = totals.get(acc.id, (ZERO, ZERO))
+        result.append(
+            {
+                "id": acc.id,
+                "name": acc.name,
+                "kind": acc.kind,
+                "category": acc.category,
+                "email": acc.email,
+                "debit": str(debit),
+                "credit": str(credit),
+                "balance": str(debit - credit),
+            }
+        )
+    return result
+
+
+def report(db, user, start=None, end=None):
+    if start and end and start > end:
+        fail("Start date must not be after end date.")
+    period = balances(db, user, start, end)
+    cumulative = balances(db, user, end=end)
+
+    def total(rows, kind):
+        return sum((Decimal(x["balance"]) for x in rows if x["kind"] == kind), ZERO)
+
+    income = -total(period, "income")
+    expenses = total(period, "expense")
+    retained = -total(cumulative, "income") - total(cumulative, "expense")
+    assets = total(cumulative, "asset")
+    liabilities = -total(cumulative, "liability")
+    equity = -total(cumulative, "equity")
+    return {
+        "accounts": period,
+        "balance_sheet_accounts": cumulative,
+        "income": str(income),
+        "expenses": str(expenses),
+        "profit": str(income - expenses),
+        "assets": str(assets),
+        "liabilities": str(liabilities),
+        "equity": str(equity),
+        "retained_earnings": str(retained),
+        "difference": str(assets - liabilities - equity - retained),
+        "debits": str(sum((Decimal(x["debit"]) for x in period), ZERO)),
+        "credits": str(sum((Decimal(x["credit"]) for x in period), ZERO)),
+    }
+
+
+def serialize_voucher(db, user, voucher):
+    names = {
+        x.id: x.name
+        for x in db.scalars(
+            select(Account).where(Account.company_id == user.company_id)
+        )
+    }
+    return {
+        "id": voucher.id,
+        "number": voucher.number,
+        "kind": voucher.kind,
+        "date": str(voucher.date),
+        "description": voucher.description,
+        "source": voucher.source,
+        "reverses_id": voucher.reverses_id,
+        "reversed": bool(
+            db.scalar(select(Voucher.id).where(Voucher.reverses_id == voucher.id))
+        ),
+        "amount": str(sum((x.debit for x in voucher.lines), ZERO)),
+        "lines": [
+            {
+                "account_id": x.account_id,
+                "account": names.get(x.account_id),
+                "debit": str(x.debit),
+                "credit": str(x.credit),
+            }
+            for x in voucher.lines
+        ],
+    }
+
+
+def invoice_list(db, user):
+    today = date.today()
+    result = []
+    for inv in db.scalars(
+        select(Invoice)
+        .where(Invoice.company_id == user.company_id)
+        .order_by(Invoice.date.desc(), Invoice.number)
+    ):
+        party = account(db, user, inv.party_id)
+        outstanding = inv.total - inv.paid
+        status = (
+            "Paid"
+            if outstanding <= 0
+            else "Overdue"
+            if inv.due_date < today
+            else "Partial"
+            if inv.paid > 0
+            else "Unpaid"
+        )
+        result.append(
+            {
+                "id": inv.id,
+                "number": inv.number,
+                "kind": inv.kind,
+                "party": party.name,
+                "party_id": party.id,
+                "date": str(inv.date),
+                "due_date": str(inv.due_date),
+                "subtotal": str(inv.subtotal),
+                "tax": str(inv.tax),
+                "total": str(inv.total),
+                "paid": str(inv.paid),
+                "outstanding": str(outstanding),
+                "status": status,
+                "items": inv.items,
+            }
+        )
+    return result
+
+
+def seed_accounts(db, company_id):
+    entries = [
+        ("Cash", "asset", "cash"),
+        ("HDFC Bank", "asset", "bank"),
+        ("Capital", "equity", "capital"),
+        ("Sales", "income", "general"),
+        ("Purchases", "expense", "general"),
+        ("Rent", "expense", "general"),
+        ("Salaries", "expense", "general"),
+        ("Utilities", "expense", "general"),
+        ("Marketing", "expense", "general"),
+        ("Input Tax", "asset", "tax"),
+        ("Output Tax", "liability", "tax"),
+    ]
+    for name, kind, category in entries:
+        db.add(Account(company_id=company_id, name=name, kind=kind, category=category))
+    db.flush()
+
+
+def seed_demo(db, user):
+    from .schemas import SettleInput
+
+    today = date.today()
+    for name, kind, category in [
+        ("Studio North", "asset", "customer"),
+        ("Mehta & Co.", "asset", "customer"),
+        ("Paperplane Design", "asset", "customer"),
+        ("Sharma Traders", "liability", "supplier"),
+        ("Pixel Supply", "liability", "supplier"),
+    ]:
+        db.add(
+            Account(company_id=user.company_id, name=name, kind=kind, category=category)
+        )
+    db.flush()
+    ids = {
+        a.name: a.id
+        for a in db.scalars(
+            select(Account).where(Account.company_id == user.company_id)
+        )
+    }
+    start = max(
+        db.get(Company, user.company_id).financial_year_start,
+        today - timedelta(days=120),
+    )
+    post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="opening",
+            date=start,
+            description="Owner investment",
+            request_key=str(uuid4()),
+            lines=[
+                LineInput(account_id=ids["HDFC Bank"], debit=500000),
+                LineInput(account_id=ids["Capital"], credit=500000),
+            ],
+        ),
+        source="demo",
+    )
+    for index in range(12):
+        day = max(start, today - timedelta(days=90 - index * 8))
+        customer = ["Studio North", "Mehta & Co.", "Paperplane Design"][index % 3]
+        inv = post_invoice(
+            db,
+            user,
+            InvoiceInput(
+                kind="sale",
+                party_id=ids[customer],
+                date=day,
+                due_date=day + timedelta(days=15),
+                request_key=str(uuid4()),
+                items=[
+                    {
+                        "description": [
+                            "Brand identity package",
+                            "Design retainer",
+                            "Website design",
+                        ][index % 3],
+                        "quantity": 1,
+                        "rate": str(18000 + index * 4500),
+                        "tax_rate": 18,
+                    }
+                ],
+            ),
+            source="demo",
+        )
+        if index < 8:
+            settle_invoice(
+                db,
+                user,
+                inv.id,
+                SettleInput(
+                    account_id=ids["HDFC Bank"],
+                    amount=inv.total,
+                    date=day + timedelta(days=3),
+                    request_key=str(uuid4()),
+                ),
+            )
+    for index, expense in enumerate(["Rent", "Salaries", "Utilities", "Marketing"]):
+        for month in range(3):
+            amount = [12000, 32000, 2400, 7500][index]
+            post_voucher(
+                db,
+                user,
+                VoucherInput(
+                    kind="payment",
+                    date=max(start, today - timedelta(days=month * 30 + index)),
+                    description=f"{expense} payment",
+                    request_key=str(uuid4()),
+                    lines=[
+                        LineInput(account_id=ids[expense], debit=amount),
+                        LineInput(account_id=ids["HDFC Bank"], credit=amount),
+                    ],
+                ),
+                source="demo",
+            )
+    for index, supplier in enumerate(["Sharma Traders", "Pixel Supply"]):
+        post_invoice(
+            db,
+            user,
+            InvoiceInput(
+                kind="purchase",
+                party_id=ids[supplier],
+                date=today - timedelta(days=8),
+                due_date=today + timedelta(days=index * 10 + 2),
+                request_key=str(uuid4()),
+                items=[
+                    {
+                        "description": "Office materials",
+                        "quantity": 10,
+                        "rate": 1200 + index * 500,
+                        "tax_rate": 18,
+                    }
+                ],
+            ),
+            source="demo",
+        )

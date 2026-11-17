@@ -18,7 +18,22 @@ The difference we want to deliver is choice. A user should be able to enter a vo
 
 Audit is not just an inventory tracker or a chatbot that explains accounting. The assistant is intended to help users complete real business tasks and understand the results, while a full manual interface remains available.
 
-> **Project status:** Planning and early development. This README describes the intended product and implementation plan, not a list of completed features. The first repository publication contains the project documentation and logo. No production readiness or accounting/tax compliance is claimed.
+> **Project status:** An accounting-first development release is implemented locally. The broader scope below remains a roadmap. No production readiness or accounting/tax compliance is claimed.
+
+## Working development release
+
+Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial settlements, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
+
+The assistant has a cloud tool-calling adapter with reviewable voucher/invoice drafts and token tracking. Without a configured provider key and model, it clearly exposes a small deterministic local-command mode. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
+
+Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
+
+```powershell
+cd D:\Project
+.\start.ps1
+```
+
+Open [Audit locally](http://127.0.0.1:8000).
 
 ## Who it is for
 
@@ -146,19 +161,19 @@ Read-only queries may execute immediately within the user's permissions. Write t
 | --- | --- | --- |
 | Frontend | React + TypeScript | A responsive interface for forms, ledgers, tables, reports, and the assistant; types help keep API usage consistent. |
 | Frontend build | Vite | A straightforward local development and production build workflow. |
-| Styling | Tailwind CSS with reusable UI components | Consistent spacing, typography, states, and responsive layouts. |
+| Styling | Custom CSS with reusable React UI components | The first release uses a compact stylesheet for the navy-and-gold design, responsive layouts, and print views. Tailwind was considered during planning but is not required by the implementation. |
 | Backend | Python + FastAPI | One backend language for accounting services, validation, document processing, and AI integration. |
 | Request validation | Pydantic | Explicit schemas for manual requests and AI tool arguments. |
 | Database | PostgreSQL | Relational records, database constraints, transactions, and exact numeric storage. |
 | Database access | SQLAlchemy | Structured queries and explicit transaction boundaries. |
 | Schema migrations | Alembic | Versioned, reviewable database changes. |
 | Money calculations | Python `Decimal` + PostgreSQL `NUMERIC` | Defined precision and rounding instead of binary floating-point money calculations. |
-| AI integration | Tool-calling LLM API through a Python provider adapter | Structured actions with the ability to change models or providers. The final model will be chosen through task evaluation. |
-| Speech input | Browser audio capture + Whisper-based transcription | Speech becomes text and then uses the same validated assistant workflow. |
+| AI integration | Anthropic Python SDK behind an assistant module | Structured tools and human-approved drafts. Model selection is configurable; no paid model is enabled by default. Additional provider adapters can follow. |
+| Speech input | Browser speech recognition initially; Whisper planned | Speech becomes an editable transcript and then uses the same validated assistant workflow. Browser support varies. |
 | Document ingestion | PDF text extraction, followed by OCR for scanned documents | Read bill data and prepare reviewable drafts; OCR is a separate implementation milestone. |
 | Authentication | Password hashing with Argon2 and server-managed sessions | Keep credentials protected and enforce access on the backend. |
 | Backend tests | pytest + HTTPX | Exercise accounting rules, permissions, API behavior, and AI tool execution. |
-| Browser tests | Playwright | Verify the complete manual and assistant workflows through the interface. |
+| Browser verification | Interactive browser checks | The first release has been checked through sign-in, manual posting, assistant approval, invoicing, and reports. A repeatable Playwright suite is a follow-up milestone. |
 | Local packaging | Docker Compose, with a native Windows development path | Reproducible services while supporting development in `D:\Project`. |
 
 The stack may be refined during implementation, with changes recorded in this README. No particular cloud host is required for the first release.
@@ -245,18 +260,19 @@ Tests will focus on business correctness, not just whether screens render:
 
 ## Repository layout
 
-The intended structure is:
+The current structure is:
 
 ```text
 Audit/
 ├── backend/
 │   ├── app/
-│   │   ├── accounting/
-│   │   ├── assistant/
-│   │   ├── auth/
-│   │   ├── invoicing/
-│   │   ├── inventory/
-│   │   └── reporting/
+│   │   ├── main.py
+│   │   ├── accounting.py
+│   │   ├── assistant.py
+│   │   ├── auth.py
+│   │   ├── database.py
+│   │   ├── models.py
+│   │   └── schemas.py
 │   ├── migrations/
 │   └── tests/
 ├── frontend/
@@ -266,10 +282,12 @@ Audit/
 │       └── audit-logo.png
 ├── .env.example
 ├── compose.yaml
+├── setup.ps1
+├── start.ps1
 └── README.md
 ```
 
-This is the target organization; files and modules will be added as their milestones are implemented. Verified installation and run commands will be documented when the first runnable release is available.
+Accounting, invoicing, and reports currently share the accounting module. Inventory is not implemented yet. The modules will be split further as their responsibilities grow. Verified native Windows instructions are in [Local setup](docs/LOCAL_SETUP.md); Docker packaging is included but has not been run on the current machine.
 
 ## Development conventions
 
@@ -285,6 +303,6 @@ This is the target organization; files and modules will be added as their milest
 - **Repository:** [dhairyamittal28106-alt/Tally-2.0](https://github.com/dhairyamittal28106-alt/Tally-2.0)
 - **Local development folder:** `D:\Project`
 - **Branding:** The supplied navy-and-gold Audit logo, stored in `docs/assets/audit-logo.png`.
-- **Current phase:** Planning and early implementation.
+- **Current phase:** Accounting-first development release; broader business modules remain on the roadmap.
 
 Audit is an independent project and is not affiliated with Tally Solutions.

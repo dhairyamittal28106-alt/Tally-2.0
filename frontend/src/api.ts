@@ -1,0 +1,167 @@
+export type Account = {
+  id: string;
+  name: string;
+  kind: string;
+  category: string;
+  email: string;
+  debit: string;
+  credit: string;
+  balance: string;
+};
+export type Voucher = {
+  id: string;
+  number: string;
+  kind: string;
+  date: string;
+  description: string;
+  source: string;
+  amount: string;
+  reversed: boolean;
+  reverses_id: string | null;
+  lines: {
+    account_id: string;
+    account: string;
+    debit: string;
+    credit: string;
+  }[];
+};
+export type Invoice = {
+  id: string;
+  number: string;
+  kind: string;
+  party: string;
+  date: string;
+  due_date: string;
+  total: string;
+  subtotal: string;
+  tax: string;
+  paid: string;
+  outstanding: string;
+  status: string;
+  items: {
+    description: string;
+    quantity: string;
+    rate: string;
+    tax_rate: string;
+    total: string;
+  }[];
+};
+export type Identity = {
+  user: { id: string; name: string; email: string; role: string };
+  company: {
+    id: string;
+    name: string;
+    demo: boolean;
+    financial_year_start: string;
+    locked_through: string | null;
+  };
+  assistant_mode: string;
+};
+export type Report = {
+  accounts: Account[];
+  balance_sheet_accounts: Account[];
+  income: string;
+  expenses: string;
+  profit: string;
+  assets: string;
+  liabilities: string;
+  equity: string;
+  retained_earnings: string;
+  difference: string;
+  debits: string;
+  credits: string;
+};
+export type Dashboard = {
+  month: string;
+  income: string;
+  expenses: string;
+  profit: string;
+  cash: string;
+  receivables: string;
+  payables: string;
+  trend: { month: string; income: string; expenses: string }[];
+  recent: Voucher[];
+  invoices: Invoice[];
+  expenses_by_account: Account[];
+};
+export type Draft = {
+  id: string;
+  action: string;
+  status: string;
+  payload: Record<string, unknown>;
+  result_id: string | null;
+};
+export type Message = {
+  id: string;
+  role: string;
+  text: string;
+  created_at?: string;
+  draft?: Draft | null;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    credentials: "same-origin",
+    headers: {
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
+      ...options.headers,
+    },
+  });
+  if (!response.ok) {
+    const body = await response
+      .json()
+      .catch(() => ({ detail: "The server could not complete this request." }));
+    const detail = Array.isArray(body.detail)
+      ? body.detail
+          .map(
+            (item: { msg: string; loc: string[] }) =>
+              `${item.loc.slice(1).join(" ")}: ${item.msg}`,
+          )
+          .join("; ")
+      : body.detail;
+    throw new ApiError(
+      detail || `Request failed (${response.status})`,
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export const post = <T>(path: string, data: unknown = {}) =>
+  api<T>(path, { method: "POST", body: JSON.stringify(data) });
+export const currency = (value: string | number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(value));
+export const compact = (value: string | number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(Number(value));
+export const today = () => new Date().toLocaleDateString("en-CA");
+export const displayDate = (value: string) =>
+  new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+export const requestKey = () => crypto.randomUUID();

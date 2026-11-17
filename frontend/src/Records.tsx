@@ -1,0 +1,578 @@
+import { useEffect, useState } from "react";
+import { Plus, Search, ArrowUpRight, Printer, Undo2 } from "lucide-react";
+import {
+  api,
+  currency,
+  displayDate,
+  post,
+  today,
+  type Account,
+  type Invoice,
+  type Voucher,
+} from "./api";
+import { Empty, ErrorBox, Loading, Modal, Status } from "./ui";
+
+export function Accounts({
+  accounts,
+  canWrite,
+  onCreate,
+}: {
+  accounts: Account[];
+  canWrite: boolean;
+  onCreate: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Account | null>(null);
+  const filtered = accounts.filter((x) =>
+    `${x.name} ${x.kind} ${x.category}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">THE FOUNDATION OF YOUR BOOKS</div>
+          <h1>Accounts & ledgers</h1>
+          <p className="muted">
+            Every balance has a story. Open an account to see it.
+          </p>
+        </div>
+        {canWrite && (
+          <button className="primary" onClick={onCreate}>
+            <Plus size={17} /> New account
+          </button>
+        )}
+      </div>
+      <section className="panel">
+        <div className="list-toolbar">
+          <div className="search-field">
+            <Search size={17} />
+            <input
+              aria-label="Search accounts"
+              placeholder="Search accounts, categories…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <span className="muted small">{filtered.length} accounts</span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Account name</th>
+                <th>Type</th>
+                <th>Category</th>
+                <th className="right">Balance</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((acc) => (
+                <tr key={acc.id}>
+                  <td>
+                    <button
+                      className="table-link"
+                      onClick={() => setSelected(acc)}
+                    >
+                      {acc.name}
+                    </button>
+                    {acc.email && <small>{acc.email}</small>}
+                  </td>
+                  <td className="capitalize">{acc.kind}</td>
+                  <td>
+                    <Status value={acc.category} />
+                  </td>
+                  <td className="right strong">
+                    {currency(Math.abs(Number(acc.balance)))}{" "}
+                    <span className="muted small">
+                      {Number(acc.balance) >= 0 ? "Dr" : "Cr"}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      className="icon-button"
+                      aria-label={`Open ${acc.name} ledger`}
+                      onClick={() => setSelected(acc)}
+                    >
+                      <ArrowUpRight size={17} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!filtered.length && <Empty title="No matching accounts" />}
+      </section>
+      {selected && (
+        <Ledger account={selected} onClose={() => setSelected(null)} />
+      )}
+    </>
+  );
+}
+
+function Ledger({
+  account,
+  onClose,
+}: {
+  account: Account;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<{
+    closing: string;
+    rows: {
+      id: string;
+      date: string;
+      number: string;
+      description: string;
+      debit: string;
+      credit: string;
+      balance: string;
+    }[];
+  } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<typeof data>(`/accounts/${account.id}/ledger`)
+      .then(setData)
+      .catch((e) => setError(e.message));
+  }, [account.id]);
+  return (
+    <Modal title={`${account.name} · Ledger`} onClose={onClose} wide>
+      <ErrorBox error={error} />
+      {!data ? (
+        <Loading />
+      ) : (
+        <>
+          <div className="ledger-balance">
+            <span>Closing balance</span>
+            <strong>
+              {currency(Math.abs(Number(data.closing)))}{" "}
+              {Number(data.closing) >= 0 ? "Dr" : "Cr"}
+            </strong>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date / Entry</th>
+                  <th className="right">Debit</th>
+                  <th className="right">Credit</th>
+                  <th className="right">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <strong>{row.description}</strong>
+                      <small>
+                        {displayDate(row.date)} · {row.number}
+                      </small>
+                    </td>
+                    <td className="right">{currency(row.debit)}</td>
+                    <td className="right">{currency(row.credit)}</td>
+                    <td className="right">
+                      {currency(Math.abs(Number(row.balance)))}{" "}
+                      {Number(row.balance) >= 0 ? "Dr" : "Cr"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!data.rows.length && (
+            <Empty
+              title="No entries yet"
+              detail="This ledger will update when a transaction is posted."
+            />
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export function Vouchers({
+  vouchers,
+  canWrite,
+  onCreate,
+  onChanged,
+}: {
+  vouchers: Voucher[];
+  canWrite: boolean;
+  onCreate: () => void;
+  onChanged: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Voucher | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reversing, setReversing] = useState(false);
+  const [reversalDate, setReversalDate] = useState(today());
+  const filtered = vouchers.filter((x) =>
+    `${x.description} ${x.number} ${x.kind}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+  async function reverse() {
+    if (!selected) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post(
+        `/vouchers/${selected.id}/reverse?reversal_date=${reversalDate}`,
+      );
+      setSelected(null);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">A CLEAR RECORD OF EVERY MOVE</div>
+          <h1>Vouchers</h1>
+          <p className="muted">
+            Posted entries, with a complete accounting trail.
+          </p>
+        </div>
+        {canWrite && (
+          <button className="primary" onClick={onCreate}>
+            <Plus size={17} /> New entry
+          </button>
+        )}
+      </div>
+      <section className="panel">
+        <div className="list-toolbar">
+          <div className="search-field">
+            <Search size={17} />
+            <input
+              aria-label="Search vouchers"
+              placeholder="Search descriptions, numbers, types…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <span className="muted small">
+            Latest {vouchers.length} entries · up to 500
+          </span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Entry</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Source</th>
+                <th className="right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <button
+                      className="table-link"
+                      onClick={() => {
+                        setSelected(item);
+                        setError("");
+                        setReversing(false);
+                      }}
+                    >
+                      {item.description}
+                    </button>
+                    <small>
+                      {item.number}
+                      {item.reversed ? " · Reversed" : ""}
+                    </small>
+                  </td>
+                  <td>{displayDate(item.date)}</td>
+                  <td>
+                    <Status value={item.kind} />
+                  </td>
+                  <td className="capitalize">{item.source}</td>
+                  <td className="right strong">{currency(item.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!filtered.length && <Empty title="No entries found" />}
+      </section>
+      {selected && (
+        <Modal title={selected.number} onClose={() => setSelected(null)} wide>
+          <ErrorBox error={error} />
+          <div className="summary-box">
+            <strong>{selected.description}</strong>
+            <span>
+              {displayDate(selected.date)} · {selected.kind} · {selected.source}
+            </span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th className="right">Debit</th>
+                <th className="right">Credit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selected.lines.map((x, i) => (
+                <tr key={i}>
+                  <td>{x.account}</td>
+                  <td className="right">{currency(x.debit)}</td>
+                  <td className="right">{currency(x.credit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {canWrite && !selected.reversed && !selected.reverses_id && (
+            <div className="reversal-area">
+              {reversing ? (
+                <>
+                  <p>
+                    A reversal creates an opposite entry and retains this
+                    original. Invoice settlements and invoice postings cannot be
+                    reversed in this release.
+                  </p>
+                  <label>
+                    Reversal date
+                    <input
+                      type="date"
+                      min={selected.date}
+                      value={reversalDate}
+                      onChange={(e) => setReversalDate(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    className="danger-button"
+                    disabled={busy}
+                    onClick={reverse}
+                  >
+                    Confirm reversal
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="secondary"
+                  onClick={() => setReversing(true)}
+                >
+                  <Undo2 size={15} /> Prepare reversal
+                </button>
+              )}
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+export function Invoices({
+  invoices,
+  kind,
+  canWrite,
+  company,
+  onCreate,
+  onSettle,
+}: {
+  invoices: Invoice[];
+  kind: string;
+  canWrite: boolean;
+  company: string;
+  onCreate: () => void;
+  onSettle: (invoice: Invoice) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Invoice | null>(null);
+  const sale = kind === "sale";
+  const records = invoices.filter((x) => x.kind === kind);
+  const filtered = records.filter((x) =>
+    `${x.party} ${x.number} ${x.status}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+  const total = records.reduce((sum, x) => sum + Number(x.total), 0);
+  const outstanding = records.reduce(
+    (sum, x) => sum + Number(x.outstanding),
+    0,
+  );
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">
+            {sale
+              ? "FROM GOOD WORK TO GETTING PAID"
+              : "KEEP EVERY PURCHASE ACCOUNTED FOR"}
+          </div>
+          <h1>{sale ? "Sales invoices" : "Purchase bills"}</h1>
+          <p className="muted">
+            {sale
+              ? "Bill your customers and keep track of what’s due."
+              : "Record supplier bills and manage your payables."}
+          </p>
+        </div>
+        {canWrite && (
+          <button className="primary" onClick={onCreate}>
+            <Plus size={17} /> {sale ? "New invoice" : "New purchase bill"}
+          </button>
+        )}
+      </div>
+      <div className="mini-metrics">
+        <div>
+          <span>Total {sale ? "invoiced" : "billed"}</span>
+          <strong>{currency(total)}</strong>
+        </div>
+        <div>
+          <span>{sale ? "Received" : "Paid"}</span>
+          <strong>{currency(total - outstanding)}</strong>
+        </div>
+        <div>
+          <span>Outstanding</span>
+          <strong>{currency(outstanding)}</strong>
+        </div>
+      </div>
+      <section className="panel">
+        <div className="list-toolbar">
+          <div className="search-field">
+            <Search size={17} />
+            <input
+              aria-label="Search invoices"
+              placeholder="Search party, invoice number, status…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <span className="muted small">{filtered.length} documents</span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{sale ? "Customer / invoice" : "Supplier / bill"}</th>
+                <th>Due date</th>
+                <th>Status</th>
+                <th className="right">Total</th>
+                <th className="right">Outstanding</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <button
+                      className="table-link"
+                      onClick={() => setSelected(item)}
+                    >
+                      {item.party}
+                    </button>
+                    <small>{item.number}</small>
+                  </td>
+                  <td>{displayDate(item.due_date)}</td>
+                  <td>
+                    <Status value={item.status} />
+                  </td>
+                  <td className="right">{currency(item.total)}</td>
+                  <td className="right strong">{currency(item.outstanding)}</td>
+                  <td>
+                    {canWrite && Number(item.outstanding) > 0 && (
+                      <button
+                        className="small-button"
+                        onClick={() => onSettle(item)}
+                      >
+                        {sale ? "Receive" : "Pay"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!filtered.length && (
+          <Empty
+            title={`No ${sale ? "invoices" : "bills"} found`}
+            detail="Create a customer or supplier account first, then record your transaction."
+          />
+        )}
+      </section>
+      {selected && (
+        <Modal title={selected.number} onClose={() => setSelected(null)} wide>
+          <div className="print-invoice">
+            <div className="invoice-brand">
+              <img src="/audit-logo.png" alt="Audit" />
+              <div>
+                <h2>{company}</h2>
+                <span>{sale ? "Sales invoice" : "Purchase record"}</span>
+              </div>
+            </div>
+            <div className="invoice-meta">
+              <div>
+                <span className="muted">{sale ? "Bill to" : "Supplier"}</span>
+                <h3>{selected.party}</h3>
+              </div>
+              <div>
+                <p>{selected.number}</p>
+                <p>Issued {displayDate(selected.date)}</p>
+                <p>Due {displayDate(selected.due_date)}</p>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th>Qty</th>
+                  <th className="right">Rate</th>
+                  <th className="right">Tax %</th>
+                  <th className="right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {selected.items.map((item, i) => (
+                  <tr key={i}>
+                    <td>{item.description}</td>
+                    <td>{item.quantity}</td>
+                    <td className="right">{currency(item.rate)}</td>
+                    <td className="right">{item.tax_rate}</td>
+                    <td className="right">{currency(item.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="invoice-totals">
+              <span>
+                Subtotal<strong>{currency(selected.subtotal)}</strong>
+              </span>
+              <span>
+                Tax<strong>{currency(selected.tax)}</strong>
+              </span>
+              <span className="grand-total">
+                Total<strong>{currency(selected.total)}</strong>
+              </span>
+              <span>
+                Paid<strong>{currency(selected.paid)}</strong>
+              </span>
+              <span>
+                Outstanding<strong>{currency(selected.outstanding)}</strong>
+              </span>
+            </div>
+          </div>
+          <div className="modal-actions">
+            <button className="secondary" onClick={() => window.print()}>
+              <Printer size={16} /> Print / Save PDF
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

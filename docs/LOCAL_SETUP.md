@@ -1,0 +1,117 @@
+# Running Audit
+
+## On this computer
+
+The project is installed in `D:\Project`. A separate PostgreSQL cluster lives in `D:\Project\data\postgres`, listening only on `127.0.0.1:55432`. It does not use or modify other PostgreSQL databases on this machine.
+
+From PowerShell:
+
+```powershell
+cd D:\Project
+.\start.ps1
+```
+
+Open [Audit locally](http://127.0.0.1:8000). If the preview is already running, use that URL instead of starting a second server on the same port.
+
+The local demonstration workspace has these deliberately public development credentials:
+
+| Field | Value |
+| --- | --- |
+| Email | `demo@audit.local` |
+| Password | `AuditDemo2026!` |
+| Company | Audit Demo Studio |
+
+This account contains fictional sample entries and browser verification transactions. Do not use it for real business data. Use **Create a workspace** on the sign-in page to create your own company and credentials. Demo login is not automatically created in fresh installations.
+
+## Fresh Windows setup
+
+Requirements: Python 3.13, Node.js 24, npm, and a running PostgreSQL instance. PostgreSQL 18 is used for local verification.
+
+```powershell
+git clone https://github.com/dhairyamittal28106-alt/Tally-2.0.git Audit
+cd Audit
+.\setup.ps1
+```
+
+Edit the generated `.env` and set `DATABASE_URL` to a database you own. Create the database first; migrations create the tables. Then run `start.ps1`.
+
+`setup.ps1` installs dependencies and builds the interface. It does not install PostgreSQL or overwrite an existing `.env`. `start.ps1` can restart the existing project-local cluster on this computer; on a fresh machine, configure your own PostgreSQL connection.
+
+## Development mode
+
+In one terminal:
+
+```powershell
+.\start.ps1 -Dev
+```
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm.cmd run dev
+```
+
+The frontend is served on port 5173 and proxies `/api` to port 8000. Backend changes reload automatically. The normal production-build preview uses port 8000 for both UI and API.
+
+## Connect the cloud assistant
+
+Configure these values in the backend `.env` file:
+
+```dotenv
+ANTHROPIC_API_KEY=your-provider-key
+AI_MODEL=your-enabled-tool-capable-model-id
+AI_TOKEN_LIMIT=1000000
+```
+
+Restart the backend after changing them. Use a model identifier available to your provider account. No API key is committed, and no cloud model is selected or billed automatically.
+
+The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts, read financial reports and outstanding invoices, and prepare voucher or invoice drafts. Posting requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
+
+Without an API key and model, the app explicitly displays **Local commands · no AI key**. Supported deterministic commands include:
+
+- `Show my profit and loss`
+- `Who owes us money?`
+- `Show account balances`
+- `Record 12000 Rent from HDFC Bank today`
+
+Local mode is not a language model and does not support arbitrary conversation or document understanding.
+
+## Voice and documents
+
+The first release uses browser speech recognition, not a bundled Whisper model. Users must enable voice in the assistant and grant microphone access. Availability depends on the browser and its speech service. Audio may be processed by that service; the transcript can be edited before sending. Microphone recognition has not been verified on this computer.
+
+Text-based PDF extraction is available with cloud mode. The user reviews the extracted text before submitting it to the assistant. Files are limited to 5 MB and 20 pages. Scanned-image OCR is not implemented. PDFs are processed in memory and are not saved as an attachment archive.
+
+## Verification commands
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe -m pytest tests -q
+cd ..\frontend
+npm.cmd run build
+```
+
+Backend tests use temporary, uniquely named PostgreSQL schemas and remove only their own schemas. The database role must have permission to create schemas. Tests do not delete the normal application tables or data.
+
+## Docker alternative
+
+Set a strong, URL-safe `POSTGRES_PASSWORD` in `.env`, then run:
+
+```text
+docker compose up --build
+```
+
+The app binds to localhost port 8000. PostgreSQL is private to the Compose network and persists in a named volume. Docker is not installed on the current development machine, so this packaging path is provided but has not been executed here.
+
+## Boundaries of this release
+
+- Purchases are posted to an expense account. There is no perpetual inventory or cost-of-goods-sold engine yet; profit reports must not be interpreted as inventory-adjusted trading accounts.
+- Invoice tax uses a single configurable rate per line. This is not a GST-compliant invoice, GST return, or e-invoicing implementation.
+- Vouchers support traceable reversal. Invoice and settlement reversals are deliberately blocked until credit-note allocation is implemented.
+- Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.
+- Date handling currently follows the backend's local date. Production deployments should configure the business timezone consistently.
+- Each login belongs to one company; creating a separate company uses a separate owner account. In-session company switching is not implemented.
+- Role enforcement and sessions work, but self-service password reset, MFA, invitation email, and account recovery are not implemented.
+- Cloud provider calls and browser microphone transcription need live credentials/permissions for full verification. Provider protocol behavior is tested with simulated responses.
+- This is a local development release, not a production accounting service. Production work includes backup/restore verification, deployment security, accounting review, performance testing, and jurisdiction-specific validation.

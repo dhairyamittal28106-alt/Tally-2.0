@@ -1,0 +1,34 @@
+# Audit development verification
+
+Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Latest check: 17 November 2026, Asia/Calcutta.
+
+## Results
+
+| Boundary | Result | Evidence |
+| --- | --- | --- |
+| Frontend compile | Passed | TypeScript compilation and Vite production build completed. |
+| API and database | Passed | `/api/health` returned HTTP 200 with application `Audit`. |
+| Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
+| Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
+| Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0002`, including integrity constraints. |
+| Browser sign-in | Passed | Signed into the local fictional demo company. |
+| Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
+| Assistant draft | Passed | Prepared a ₹125 rent payment in explicitly labeled local command mode, then approved it in the UI. |
+| Invoice and settlement | Passed | Created an invoice for ₹200 plus ₹36 tax, posted a ₹236 receipt, and observed `Paid` with ₹0 outstanding. |
+| Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
+| Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
+| Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |
+| Layout | Checked | Desktop dashboard and narrow-screen layout inspected; small-screen monetary text sizing corrected. |
+
+Total backend coverage in this verification: **24 passing tests**. A third-party Starlette warning recommends migrating its test transport from HTTPX to HTTPX2 in a future dependency update; it did not fail the tests.
+
+## Verification boundaries
+
+- Cloud tests use simulated responses. No live model call was made because no provider key/model is configured.
+- Microphone permissions and speech transcription were not exercised.
+- PDF validation is covered; real-world invoice extraction accuracy has not been benchmarked. Scanned-image OCR is not implemented.
+- Docker configuration is included but not executed because Docker is not available on this machine.
+- No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
+- Browser checks were interactive; a checked-in automated Playwright suite remains future work.
+
+The development database contains fictional demo records and the explicitly described browser verification entries. Automated tests run in isolated temporary schemas and clean up only those schemas.

@@ -1,0 +1,290 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ShieldCheck, Sparkles, Users } from "lucide-react";
+import { api, post, type Identity } from "./api";
+import { ErrorBox, Loading, Status } from "./ui";
+
+type SettingsData = Identity & {
+  members: { id: string; name: string; email: string; role: string }[];
+  input_tokens: number;
+  output_tokens: number;
+  token_limit: number;
+};
+
+export default function Settings({
+  identity,
+  onChanged,
+}: {
+  identity: Identity;
+  onChanged: () => void;
+}) {
+  const [data, setData] = useState<SettingsData | null>(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [lockDate, setLockDate] = useState(
+    identity.company.locked_through || "",
+  );
+  async function load() {
+    setData(await api<SettingsData>("/settings"));
+  }
+  useEffect(() => {
+    load().catch((e) => setError(e.message));
+  }, []);
+  async function member(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    const form = event.currentTarget;
+    try {
+      await post("/settings/members", Object.fromEntries(new FormData(form)));
+      form.reset();
+      await load();
+      setSuccess("Team member created.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function lock() {
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await post("/settings/period-lock", { locked_through: lockDate || null });
+      await load();
+      onChanged();
+      setSuccess("Accounting period settings updated.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">MAKE THIS WORKSPACE YOURS</div>
+          <h1>Settings</h1>
+          <p className="muted">
+            Your company, your team, and the controls around your books.
+          </p>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      {success && (
+        <div className="success" role="status">
+          {success}
+        </div>
+      )}
+      {!data ? (
+        <Loading />
+      ) : (
+        <div className="settings-grid">
+          <section className="panel settings-card">
+            <h2>
+              <ShieldCheck size={19} /> Company & accounting
+            </h2>
+            <dl>
+              <dt>Company</dt>
+              <dd>{data.company.name}</dd>
+              <dt>Financial year begins</dt>
+              <dd>{data.company.financial_year_start}</dd>
+              <dt>Currency</dt>
+              <dd>INR · Indian rupee</dd>
+              <dt>Workspace</dt>
+              <dd>
+                {data.company.demo ? "Demo data enabled" : "Business records"}
+              </dd>
+            </dl>
+            {identity.user.role === "owner" && (
+              <>
+                <label>
+                  Lock entries through
+                  <input
+                    type="date"
+                    value={lockDate}
+                    onChange={(e) => setLockDate(e.target.value)}
+                  />
+                </label>
+                <p className="form-note">
+                  Posting on or before this date is blocked. Clear the date to
+                  unlock.
+                </p>
+                <button className="primary" disabled={busy} onClick={lock}>
+                  Save period lock
+                </button>
+              </>
+            )}
+          </section>
+          <section className="panel settings-card">
+            <h2>
+              <Sparkles size={19} /> Assistant connection
+            </h2>
+            <Status
+              value={data.assistant_mode === "cloud" ? "Connected" : "Local"}
+            />
+            <p>
+              {data.assistant_mode === "cloud"
+                ? "A cloud model is configured. Selected records and prompts are sent to the provider when you use the assistant."
+                : "No cloud model is configured. Limited local commands are available without token charges."}
+            </p>
+            <p className="form-note">
+              To connect AI, set <code>ANTHROPIC_API_KEY</code> and{" "}
+              <code>AI_MODEL</code> in the server’s <code>.env</code> file, then
+              restart the backend. Never put API keys in the browser.
+            </p>
+            <div className="usage-grid">
+              <div>
+                <strong>{data.input_tokens.toLocaleString()}</strong>
+                <span>Input tokens</span>
+              </div>
+              <div>
+                <strong>{data.output_tokens.toLocaleString()}</strong>
+                <span>Output tokens</span>
+              </div>
+            </div>
+            <p className="small muted">
+              Configured lifetime allowance: {data.token_limit.toLocaleString()}{" "}
+              tokens per company. Requests already in progress may finish beyond
+              the allowance.
+            </p>
+            <p className="small muted">
+              Voice currently uses browser speech recognition. Local Whisper
+              transcription and scanned-document OCR are future milestones.
+            </p>
+          </section>
+          <section className="panel settings-card full-width">
+            <h2>
+              <Users size={19} /> People in this workspace
+            </h2>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.members.map((member) => (
+                    <tr key={member.id}>
+                      <td>{member.name}</td>
+                      <td>{member.email}</td>
+                      <td>
+                        <Status value={member.role} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {identity.user.role === "owner" && (
+              <form className="member-form" onSubmit={member}>
+                <h3>Add a team member</h3>
+                <div className="form-grid">
+                  <label>
+                    Full name
+                    <input name="name" required minLength={2} />
+                  </label>
+                  <label>
+                    Email
+                    <input name="email" type="email" required />
+                  </label>
+                  <label>
+                    Initial password
+                    <input
+                      name="password"
+                      type="password"
+                      minLength={10}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </label>
+                  <label>
+                    Role
+                    <select name="role">
+                      <option value="accountant">
+                        Accountant · view and post
+                      </option>
+                      <option value="viewer">Viewer · read only</option>
+                    </select>
+                  </label>
+                </div>
+                <button className="primary" disabled={busy}>
+                  Create member
+                </button>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Activity({ revision }: { revision: number }) {
+  const [rows, setRows] = useState<
+    | {
+        id: string;
+        action: string;
+        detail: string;
+        user: string;
+        created_at: string;
+      }[]
+    | null
+  >(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<typeof rows>("/audit")
+      .then(setRows)
+      .catch((e) => setError(e.message));
+  }, [revision]);
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">ACCOUNTABILITY, BUILT IN</div>
+          <h1>Audit trail</h1>
+          <p className="muted">
+            Who did what, and when. Latest 200 recorded actions.
+          </p>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+      {rows ? (
+        <section className="panel">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Details</th>
+                  <th>By</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="strong">{row.action}</td>
+                    <td>{row.detail}</td>
+                    <td>{row.user}</td>
+                    <td className="nowrap">
+                      {new Date(row.created_at).toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : (
+        <Loading />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,83 @@
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Setup(BaseModel):
+    company: str = Field(min_length=2, max_length=160)
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(
+        min_length=5, max_length=200, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
+    )
+    password: str = Field(min_length=10, max_length=128)
+    demo: bool = False
+
+
+class Login(BaseModel):
+    email: str
+    password: str
+
+
+class AccountInput(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    kind: Literal["asset", "liability", "equity", "income", "expense"]
+    category: Literal[
+        "general", "bank", "cash", "customer", "supplier", "tax", "capital"
+    ] = "general"
+    email: str = Field(default="", max_length=200)
+
+
+class LineInput(BaseModel):
+    account_id: str
+    debit: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)
+    credit: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)
+
+
+class VoucherInput(BaseModel):
+    kind: Literal["payment", "receipt", "journal", "contra", "opening"] = "journal"
+    date: date
+    description: str = Field(min_length=3, max_length=500)
+    lines: list[LineInput] = Field(min_length=2, max_length=100)
+    request_key: str = Field(min_length=8, max_length=100)
+
+
+class ItemInput(BaseModel):
+    description: str = Field(min_length=1, max_length=200)
+    quantity: Decimal = Field(gt=0, max_digits=10, decimal_places=3)
+    rate: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    tax_rate: Decimal = Field(default=Decimal(0), ge=0, le=100, decimal_places=2)
+
+
+class InvoiceInput(BaseModel):
+    kind: Literal["sale", "purchase"]
+    party_id: str
+    date: date
+    due_date: date
+    items: list[ItemInput] = Field(min_length=1, max_length=100)
+    request_key: str = Field(min_length=8, max_length=100)
+
+
+class SettleInput(BaseModel):
+    account_id: str
+    amount: Decimal = Field(gt=0, max_digits=16, decimal_places=2)
+    date: date
+    request_key: str = Field(min_length=8, max_length=100)
+
+
+class ChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=6000)
+
+
+class MemberInput(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(
+        min_length=5, max_length=200, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
+    )
+    password: str = Field(min_length=10, max_length=128)
+    role: Literal["accountant", "viewer"]
+
+
+class LockInput(BaseModel):
+    locked_through: date | None

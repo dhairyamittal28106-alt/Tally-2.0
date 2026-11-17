@@ -7,7 +7,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Boundary | Result | Evidence |
 | --- | --- | --- |
 | Frontend compile | Passed | TypeScript compilation and Vite production build completed. |
-| Voucher reversal assistant implementation | Build checks passed | Added company-scoped voucher search, a reviewed reversal draft, confirmation-time accounting validation, and an exact-number local command; live cloud tool use and end-to-end approval remain unverified. |
+| Voucher reversal assistant | Draft workflow passed | Signed into the local demo, prepared a reversal draft by exact voucher number, verified it was pending, then cancelled it; no accounting entry was posted. |
 | API and database | Passed | `/api/health` returned HTTP 200 with application `Audit`. |
 | Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
 | Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
@@ -26,7 +26,7 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 ## Verification boundaries
 
 - Cloud tests use simulated responses. No live model call was made because no provider key/model is configured.
-- The assistant voucher-reversal flow has only been build-checked; a live provider conversation and end-to-end reversal approval have not been exercised.
+- The voucher-reversal draft and cancellation were checked through the local API. Confirmation posting and a live provider conversation have not been exercised.
 - Microphone permissions and speech transcription were not exercised.
 - PDF validation and the cloud OCR path are implemented; real-world invoice transcription accuracy has not been benchmarked. Scanned-page OCR requires provider configuration and consumes tracked tokens.
 - Docker configuration is included but not executed because Docker is not available on this machine.

@@ -77,6 +77,30 @@ export type StockLedgerEntry = {
   balance_value: string;
   description: string;
 };
+export type ReconciliationSuggestion = {
+  entry_id: string;
+  voucher_id: string;
+  voucher_number: string;
+  date: string;
+  description: string;
+  amount: string;
+  days_apart: number;
+};
+export type StatementTransaction = {
+  id: string;
+  date: string;
+  description: string;
+  reference: string;
+  amount: string;
+  status: string;
+  matched: ReconciliationSuggestion | null;
+  suggestions: ReconciliationSuggestion[];
+};
+export type Reconciliation = {
+  account: { id: string; name: string };
+  totals: { matched: number; unmatched: number; excluded: number };
+  transactions: StatementTransaction[];
+};
 export type Inventory = {
   products: StockProduct[];
   warehouses: Warehouse[];

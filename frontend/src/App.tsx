@@ -16,6 +16,7 @@ import {
   ChartNoAxesCombined,
   Building2,
   Boxes,
+  Landmark,
 } from "lucide-react";
 import {
   api,
@@ -36,6 +37,7 @@ import Settings, { Activity } from "./Settings";
 import { AccountForm, InvoiceForm, SettlementForm, VoucherForm } from "./Forms";
 import { ErrorBox, Loading, Modal } from "./ui";
 import InventoryPage from "./Inventory";
+import ReconciliationPage from "./Reconciliation";
 
 const navigation = [
   { name: "Overview", icon: LayoutDashboard },
@@ -44,6 +46,7 @@ const navigation = [
   { name: "Sales", icon: ShoppingBag },
   { name: "Purchases", icon: Building2 },
   { name: "Inventory", icon: Boxes },
+  { name: "Bank reconciliation", icon: Landmark },
   { name: "Reports", icon: ChartNoAxesCombined },
 ];
 
@@ -315,6 +318,13 @@ export default function App() {
           {page === "Inventory" && (
             <InventoryPage
               data={inventory}
+              canWrite={canWrite}
+              onChanged={changed}
+            />
+          )}
+          {page === "Bank reconciliation" && (
+            <ReconciliationPage
+              accounts={accounts}
               canWrite={canWrite}
               onChanged={changed}
             />

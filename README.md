@@ -22,9 +22,9 @@ Audit is not just an inventory tracker or a chatbot that explains accounting. Th
 
 ## Working development release
 
-Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial settlements, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
+Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial settlements, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation suggestions, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
 
-The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, and stock-movement drafts and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, and inventory lookups. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
+The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, stock-movement, and reconciliation-match drafts, bank reconciliation lookups, and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, and reconciliation status. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
 
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 
@@ -241,7 +241,7 @@ The first working release will focus on a coherent accounting workflow:
 - Ask supported questions and prepare supported transactions through the assistant.
 - Review and approve AI drafts before posting.
 
-Inventory valuation, bank reconciliation, full document OCR, statutory tax workflows, and the complete breadth of a mature accounting package will follow in later milestones. They are not prerequisites for honestly demonstrating the first end-to-end accounting and AI workflow.
+Sales and purchase returns, full document OCR, statutory tax workflows, payment-provider integrations, and the complete breadth of a mature accounting package will follow in later milestones. They are not prerequisites for honestly demonstrating the first end-to-end accounting and AI workflow.
 
 ## Testing strategy
 
@@ -287,7 +287,7 @@ Audit/
 └── README.md
 ```
 
-Accounting, invoicing, and reports currently share the accounting module. Inventory is not implemented yet. The modules will be split further as their responsibilities grow. Verified native Windows instructions are in [Local setup](docs/LOCAL_SETUP.md); Docker packaging is included but has not been run on the current machine.
+Accounting, invoicing, and reports currently share the accounting module. Inventory and bank reconciliation have dedicated services, and the modules will be split further as their responsibilities grow. Verified native Windows instructions are in [Local setup](docs/LOCAL_SETUP.md); Docker packaging is included but has not been run on the current machine.
 
 ## Development conventions
 

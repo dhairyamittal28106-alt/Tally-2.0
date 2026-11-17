@@ -113,3 +113,7 @@ class StockInput(BaseModel):
     date: date
     description: str = Field(min_length=3, max_length=500)
     request_key: str = Field(min_length=8, max_length=100)
+
+
+class ReconciliationMatch(BaseModel):
+    entry_id: str

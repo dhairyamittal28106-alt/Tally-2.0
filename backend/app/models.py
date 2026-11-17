@@ -242,3 +242,42 @@ class StockMovement(Base):
         ForeignKey("stock_operations.id"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class StatementBatch(Base):
+    __tablename__ = "statement_batches"
+    __table_args__ = (UniqueConstraint("company_id", "account_id", "file_hash"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    file_name: Mapped[str] = mapped_column(String(255))
+    file_hash: Mapped[str] = mapped_column(String(64))
+    imported_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class StatementLine(Base):
+    __tablename__ = "statement_lines"
+    __table_args__ = (
+        UniqueConstraint("account_id", "external_id"),
+        UniqueConstraint("matched_entry_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("statement_batches.id"))
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    date: Mapped[date] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(String(500))
+    reference: Mapped[str] = mapped_column(String(160), default="")
+    external_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    status: Mapped[str] = mapped_column(String(20), default="unmatched")
+    matched_entry_id: Mapped[str | None] = mapped_column(
+        ForeignKey("entries.id"), nullable=True
+    )
+    reviewed_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

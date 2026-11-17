@@ -331,7 +331,9 @@ function DraftCard({
             <FileUp size={17} />
           )}{" "}
           {draft.status === "posted"
-            ? "Posted to your books"
+            ? draft.action === "reconciliation"
+              ? "Statement transaction matched"
+              : "Posted to your books"
             : draft.status === "cancelled"
               ? "Draft cancelled"
               : "Review before posting"}
@@ -339,10 +341,16 @@ function DraftCard({
       </div>
       <div className="draft-body">
         <strong>
-          {String(payload.description || payload.party || "Invoice draft")}
+          {String(
+            payload.description ||
+              payload.party ||
+              payload.product ||
+              payload.statement_description ||
+              "Invoice draft",
+          )}
         </strong>
         <span className="muted small">
-          {String(payload.date)} · {String(payload.kind)}
+          {String(payload.date || payload.statement_date)} · {String(payload.kind || draft.action)}
         </span>
         {lines.map((line, index) => (
           <div className="draft-line" key={index}>
@@ -395,6 +403,27 @@ function DraftCard({
             )}
           </>
         )}
+        {draft.action === "reconciliation" && (
+          <>
+            <div className="draft-line">
+              <span>Bank statement</span>
+              <strong>{String(payload.account)}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Statement amount</span>
+              <strong>{currency(String(payload.statement_amount))}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Ledger entry</span>
+              <strong>
+                {String(payload.voucher_number)} · {currency(String(payload.statement_amount))}
+                <small>
+                  {String(payload.voucher_date)} · {String(payload.voucher_description)}
+                </small>
+              </strong>
+            </div>
+          </>
+        )}
         {payload.total !== undefined && (
           <div className="draft-line">
             <strong>Total</strong>
@@ -415,7 +444,8 @@ function DraftCard({
               disabled={busy}
               onClick={() => onAction("confirm")}
             >
-              <Check size={15} /> Confirm & post
+              <Check size={15} />
+              {draft.action === "reconciliation" ? "Confirm match" : "Confirm & post"}
             </button>
           </div>
         )}

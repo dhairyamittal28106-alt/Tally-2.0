@@ -66,7 +66,7 @@ AI_TOKEN_LIMIT=1000000
 
 Restart the backend after changing them. Use a model identifier available to your provider account. No API key is committed, and no cloud model is selected or billed automatically.
 
-The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts, read financial reports, outstanding invoices, and inventory, and prepare voucher, invoice, or stock-movement drafts. Posting requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
+The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts, read financial reports, outstanding invoices, inventory, and bank reconciliation suggestions, and prepare voucher, invoice, stock-movement, or reconciliation-match drafts. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
 
 Without an API key and model, the app explicitly displays **Local commands · no AI key**. Supported deterministic commands include:
 
@@ -108,6 +108,7 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 ## Boundaries of this release
 
 - Inventory tracks products, warehouses, opening stock, adjustments, transfers, purchase receipts, and sale issues using moving weighted-average cost per warehouse. Tracked sale lines post cost of goods sold automatically. Non-stock service lines continue to post to Sales/Purchases. A movement cannot be backdated before that warehouse's latest movement; historical recosting is not implemented.
+- Bank reconciliation imports UTF-8 CSV statements using the provided template, suggests exact-amount ledger entries within five days, and lets a user confirm or undo matches. It does not connect to banks directly or create accounting entries for unmatched lines.
 - Invoice tax uses a single configurable rate per line. This is not a GST-compliant invoice, GST return, or e-invoicing implementation.
 - Vouchers support traceable reversal. Invoice and settlement reversals are deliberately blocked until credit-note allocation is implemented.
 - Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.

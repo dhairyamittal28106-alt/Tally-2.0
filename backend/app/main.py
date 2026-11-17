@@ -7,7 +7,16 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pypdf import PdfReader
@@ -31,9 +40,10 @@ from .accounting import (
     write_access,
 )
 from .assistant import confirm, draft_view, message_view, provider_mode, respond
-from .inventory import ledger as stock_ledger, post_stock, snapshot
 from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
 from .database import Base, engine, get_db
+from .inventory import ledger as stock_ledger
+from .inventory import post_stock, snapshot
 from .models import (
     Account,
     Audit,
@@ -42,11 +52,17 @@ from .models import (
     Draft,
     Entry,
     LoginSession,
+    Product,
     Usage,
     User,
     Voucher,
-    Product,
     Warehouse,
+)
+from .reconciliation import (
+    import_statement,
+    match_transaction,
+    reconciliation_view,
+    unmatch_transaction,
 )
 from .schemas import (
     AccountInput,
@@ -55,12 +71,13 @@ from .schemas import (
     LockInput,
     Login,
     MemberInput,
+    ProductInput,
+    ReconciliationMatch,
     SettleInput,
     Setup,
-    VoucherInput,
-    ProductInput,
-    WarehouseInput,
     StockInput,
+    VoucherInput,
+    WarehouseInput,
 )
 
 
@@ -379,6 +396,46 @@ def stock_movement(payload: StockInput, user=Depends(current_user), db=Depends(g
 @app.get("/api/inventory/products/{product_id}/ledger")
 def product_ledger(product_id: str, user=Depends(current_user), db=Depends(get_db)):
     return stock_ledger(db, user, product_id)
+
+
+@app.get("/api/reconciliation")
+def bank_reconciliation(
+    account_id: str, user=Depends(current_user), db=Depends(get_db)
+):
+    return reconciliation_view(db, user, account_id)
+
+
+@app.post("/api/reconciliation/import")
+async def import_bank_statement(
+    account_id: str = Form(...),
+    file: UploadFile = File(...),
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    result = import_statement(db, user, account_id, file.filename, await file.read())
+    db.commit()
+    return result
+
+
+@app.post("/api/reconciliation/{line_id}/match")
+def match_bank_transaction(
+    line_id: str,
+    payload: ReconciliationMatch,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    line = match_transaction(db, user, line_id, payload.entry_id)
+    db.commit()
+    return {"id": line.id, "status": line.status}
+
+
+@app.post("/api/reconciliation/{line_id}/unmatch")
+def unmatch_bank_transaction(
+    line_id: str, user=Depends(current_user), db=Depends(get_db)
+):
+    line = unmatch_transaction(db, user, line_id)
+    db.commit()
+    return {"id": line.id, "status": line.status}
 
 
 @app.post("/api/invoices")

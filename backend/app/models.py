@@ -129,7 +129,7 @@ class Settlement(Base):
     __tablename__ = "settlements"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.id"))
-    voucher_id: Mapped[str] = mapped_column(ForeignKey("vouchers.id"), unique=True)
+    voucher_id: Mapped[str] = mapped_column(ForeignKey("vouchers.id"))
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
 
 

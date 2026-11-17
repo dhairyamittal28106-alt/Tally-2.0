@@ -34,7 +34,13 @@ import Assistant from "./Assistant";
 import { Accounts, Invoices, Vouchers } from "./Records";
 import Reports from "./Reports";
 import Settings, { Activity } from "./Settings";
-import { AccountForm, InvoiceForm, SettlementForm, VoucherForm } from "./Forms";
+import {
+  AccountForm,
+  BatchSettlementForm,
+  InvoiceForm,
+  SettlementForm,
+  VoucherForm,
+} from "./Forms";
 import { ErrorBox, Loading, Modal } from "./ui";
 import InventoryPage from "./Inventory";
 import ReconciliationPage from "./Reconciliation";
@@ -69,6 +75,7 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [modal, setModal] = useState("");
   const [settlement, setSettlement] = useState<Invoice | null>(null);
+  const [batchKind, setBatchKind] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState("");
@@ -313,6 +320,7 @@ export default function App() {
               canWrite={canWrite}
               onCreate={() => setModal(page === "Sales" ? "sale" : "purchase")}
               onSettle={setSettlement}
+              onBatchSettle={() => setBatchKind(page === "Sales" ? "sale" : "purchase")}
             />
           )}{" "}
           {page === "Inventory" && (
@@ -383,6 +391,18 @@ export default function App() {
           onSaved={saved}
         />
       )}{" "}
+      {batchKind && (
+        <BatchSettlementForm
+          accounts={accounts}
+          invoices={invoices}
+          kind={batchKind}
+          onClose={() => setBatchKind(null)}
+          onSaved={() => {
+            setBatchKind(null);
+            saved();
+          }}
+        />
+      )} {" "}
       {modal === "help" && (
         <Modal title="Getting started with Audit" onClose={() => setModal("")}>
           <div className="help-content">

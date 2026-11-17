@@ -68,6 +68,19 @@ class SettleInput(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
 
 
+class SettlementAllocationInput(BaseModel):
+    invoice_id: str
+    amount: Decimal = Field(gt=0, max_digits=16, decimal_places=2)
+
+
+class BatchSettleInput(BaseModel):
+    account_id: str
+    party_id: str
+    date: date
+    allocations: list[SettlementAllocationInput] = Field(min_length=1, max_length=100)
+    request_key: str = Field(min_length=8, max_length=100)
+
+
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=6000)
 

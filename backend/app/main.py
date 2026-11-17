@@ -38,6 +38,7 @@ from .accounting import (
     seed_demo,
     serialize_voucher,
     settle_invoice,
+    settle_batch,
     write_access,
 )
 from .assistant import confirm, draft_view, message_view, provider_mode, respond
@@ -67,6 +68,7 @@ from .reconciliation import (
 )
 from .schemas import (
     AccountInput,
+    BatchSettleInput,
     ChatInput,
     InvoiceInput,
     LockInput,
@@ -458,6 +460,17 @@ def settle(
     voucher = settle_invoice(db, user, invoice_id, payload)
     db.commit()
     return {"id": voucher.id}
+
+
+@app.post("/api/settlements/batch")
+def batch_settlement(
+    payload: BatchSettleInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    voucher = settle_batch(db, user, payload)
+    db.commit()
+    return {"id": voucher.id, "number": voucher.number}
 
 
 @app.get("/api/reports")

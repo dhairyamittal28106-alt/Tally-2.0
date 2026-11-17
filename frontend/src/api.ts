@@ -30,6 +30,7 @@ export type Invoice = {
   number: string;
   kind: string;
   party: string;
+  party_id: string;
   date: string;
   due_date: string;
   total: string;

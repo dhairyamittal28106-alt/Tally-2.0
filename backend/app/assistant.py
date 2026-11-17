@@ -21,8 +21,10 @@ from .accounting import (
     post_invoice,
     post_voucher,
     report,
+    settle_batch,
     validate_date,
     validate_lines,
+    validate_batch_settlement,
     write_access,
 )
 from .inventory import (
@@ -40,6 +42,7 @@ from .models import (
     Company,
     Draft,
     Entry,
+    Invoice,
     StatementLine,
     StockBalance,
     Usage,
@@ -52,7 +55,7 @@ from .reconciliation import (
     match_transaction,
     reconciliation_view,
 )
-from .schemas import InvoiceInput, StockInput, VoucherInput
+from .schemas import BatchSettleInput, InvoiceInput, StockInput, VoucherInput
 
 
 def provider_mode():
@@ -76,6 +79,25 @@ def draft_view(db, user, draft):
             str(tax),
             str(subtotal + tax),
         )
+    elif draft.action == "settlement":
+        payload["party"] = account(db, user, payload["party_id"]).name
+        payload["bank"] = account(db, user, payload["account_id"]).name
+        total = Decimal(0)
+        invoice_kind = None
+        for allocation in payload["allocations"]:
+            invoice = db.scalar(
+                select(Invoice).where(
+                    Invoice.id == allocation["invoice_id"],
+                    Invoice.company_id == user.company_id,
+                )
+            )
+            if not invoice:
+                fail("One of the invoices in this draft no longer exists.", 404)
+            allocation["number"] = invoice.number
+            invoice_kind = invoice.kind
+            total += Decimal(allocation["amount"])
+        payload["total"] = str(total)
+        payload["kind"] = invoice_kind
     elif draft.action == "stock":
         item = inventory_product(db, user, payload["product_id"])
         source = inventory_warehouse(db, user, payload["warehouse_id"])
@@ -130,6 +152,9 @@ def prepare(db, user, action, arguments):
         if parsed.due_date < parsed.date:
             fail("Due date cannot precede the invoice date.")
         invoice_values(parsed)
+    elif action == "settlement":
+        parsed = BatchSettleInput.model_validate(arguments)
+        validate_batch_settlement(db, user, parsed)
     elif action == "stock":
         parsed = StockInput.model_validate(arguments)
         item = inventory_product(db, user, parsed.product_id)
@@ -213,6 +238,10 @@ def confirm(db, user, draft_id):
     elif draft.action == "invoice":
         result = post_invoice(
             db, user, InvoiceInput.model_validate(draft.payload), source="assistant"
+        )
+    elif draft.action == "settlement":
+        result = settle_batch(
+            db, user, BatchSettleInput.model_validate(draft.payload), source="assistant"
         )
     elif draft.action == "stock":
         from .inventory import post_stock
@@ -302,6 +331,11 @@ TOOLS = [
         "input_schema": tool_schema(InvoiceInput),
     },
     {
+        "name": "prepare_batch_settlement",
+        "description": "Prepare one receipt or payment allocated across open invoices for one customer or supplier. Use outstanding_invoices and search_accounts to choose exact invoice, party, and bank account IDs. The user must review and approve before posting.",
+        "input_schema": tool_schema(BatchSettleInput),
+    },
+    {
         "name": "prepare_stock_movement",
         "description": "Prepare an opening stock, stock increase, stock decrease, or warehouse transfer for explicit human approval. This does not post anything. Use inventory_status first to find exact product and warehouse IDs; never invent IDs.",
         "input_schema": tool_schema(StockInput),
@@ -353,11 +387,17 @@ def execute_tool(db, user, name, arguments):
         return inventory_snapshot(db, user)
     if name == "reconciliation_status":
         return reconciliation_view(db, user, arguments["account_id"])
-    if name in ("prepare_voucher", "prepare_invoice", "prepare_stock_movement"):
+    if name in (
+        "prepare_voucher",
+        "prepare_invoice",
+        "prepare_stock_movement",
+        "prepare_batch_settlement",
+    ):
         action = {
             "prepare_voucher": "voucher",
             "prepare_invoice": "invoice",
             "prepare_stock_movement": "stock",
+            "prepare_batch_settlement": "settlement",
         }[name]
         return {"draft": prepare(db, user, action, arguments)}
     if name == "prepare_reconciliation_match":

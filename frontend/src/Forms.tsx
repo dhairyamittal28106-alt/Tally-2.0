@@ -624,3 +624,153 @@ export function SettlementForm({
     </Modal>
   );
 }
+
+export function BatchSettlementForm({
+  accounts,
+  invoices,
+  kind,
+  onClose,
+  onSaved,
+}: {
+  accounts: Account[];
+  invoices: Invoice[];
+  kind: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const available = invoices.filter(
+    (x) => x.kind === kind && Number(x.outstanding) > 0,
+  );
+  const parties = [...new Map(available.map((x) => [x.party_id, x.party])).entries()];
+  const [partyId, setPartyId] = useState(parties[0]?.[0] || "");
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const key = useRef(requestKey());
+  const partyInvoices = available.filter((x) => x.party_id === partyId);
+  const selected = partyInvoices.filter((x) => allocations[x.id]);
+  const total = selected.reduce(
+    (sum, x) => sum + Number(allocations[x.id] || 0),
+    0,
+  );
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!selected.length) {
+      setError("Select at least one invoice to allocate this payment.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const form = Object.fromEntries(new FormData(event.currentTarget));
+      await post("/settlements/batch", {
+        ...form,
+        party_id: partyId,
+        request_key: key.current,
+        allocations: selected.map((invoice) => ({
+          invoice_id: invoice.id,
+          amount: allocations[invoice.id],
+        })),
+      });
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={kind === "sale" ? "Receive against multiple invoices" : "Pay multiple bills"}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="form-grid">
+          <label>
+            {kind === "sale" ? "Customer" : "Supplier"}
+            <select
+              value={partyId}
+              onChange={(event) => {
+                setPartyId(event.target.value);
+                setAllocations({});
+              }}
+              required
+            >
+              {parties.map(([id, name]) => (
+                <option value={id} key={id}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Bank or cash account
+            <select name="account_id" required>
+              <option value="">Choose account</option>
+              {accounts.filter((x) => ["bank", "cash"].includes(x.category)).map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label>
+          Payment date
+          <input name="date" type="date" defaultValue={today()} required />
+        </label>
+        <div className="batch-invoice-list">
+          {partyInvoices.map((invoice) => {
+            const checked = Boolean(allocations[invoice.id]);
+            return (
+              <div className="batch-invoice-row" key={invoice.id}>
+                <label className="batch-invoice-check">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(event) =>
+                      setAllocations((current) => {
+                        const next = { ...current };
+                        if (event.target.checked) next[invoice.id] = invoice.outstanding;
+                        else delete next[invoice.id];
+                        return next;
+                      })
+                    }
+                  />
+                  <span>
+                    <strong>{invoice.number}</strong>
+                    <small>Due {invoice.due_date} · outstanding {currency(invoice.outstanding)}</small>
+                  </span>
+                </label>
+                <label className="batch-allocation">
+                  Allocate ₹
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={invoice.outstanding}
+                    step="0.01"
+                    disabled={!checked}
+                    value={allocations[invoice.id] || ""}
+                    onChange={(event) =>
+                      setAllocations((current) => ({ ...current, [invoice.id]: event.target.value }))
+                    }
+                  />
+                </label>
+              </div>
+            );
+          })}
+        </div>
+        <div className="summary-box">
+          <strong>Payment total · {currency(total)}</strong>
+          <span>{selected.length} invoice{selected.length === 1 ? "" : "s"} selected</span>
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={busy || !partyInvoices.length}>
+            {busy ? "Posting…" : kind === "sale" ? "Record receipt" : "Record payment"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

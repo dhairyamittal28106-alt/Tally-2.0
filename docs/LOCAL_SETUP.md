@@ -66,7 +66,7 @@ AI_TOKEN_LIMIT=1000000
 
 Restart the backend after changing them. Use a model identifier available to your provider account. No API key is committed, and no cloud model is selected or billed automatically.
 
-The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts, read financial reports, outstanding invoices, receivable/payable aging, inventory, and bank reconciliation suggestions, and prepare voucher, invoice, stock-movement, or reconciliation-match drafts. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
+The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts, read financial reports, outstanding invoices, receivable/payable aging, inventory, and bank reconciliation suggestions, and prepare voucher, invoice, multi-invoice settlement, stock-movement, or reconciliation-match drafts. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
 
 Without an API key and model, the app explicitly displays **Local commands · no AI key**. Supported deterministic commands include:
 

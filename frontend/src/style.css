@@ -181,6 +181,46 @@ p {
 .aging-empty {
   padding: 18px;
 }
+.batch-invoice-list {
+  max-height: 360px;
+  margin: 18px 0;
+  overflow-y: auto;
+  border-top: 1px solid #edf0f4;
+}
+.batch-invoice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 4px;
+  border-bottom: 1px solid #edf0f4;
+}
+.batch-invoice-check {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0;
+  color: #34445b;
+}
+.batch-invoice-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.batch-invoice-check span {
+  display: grid;
+  gap: 3px;
+}
+.batch-allocation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  white-space: nowrap;
+}
+.batch-allocation input {
+  width: 132px;
+}
 .eyebrow {
   font-size: 10px;
   font-weight: 700;
@@ -1964,6 +2004,10 @@ dd {
   }
   .aging-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .batch-invoice-row {
+    align-items: stretch;
+    flex-direction: column;
   }
   .reconciliation-toolbar {
     display: grid;

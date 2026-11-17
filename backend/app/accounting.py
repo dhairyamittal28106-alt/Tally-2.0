@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, text
 
 from .models import Account, Audit, Company, Entry, Invoice, Settlement, Voucher
-from .schemas import InvoiceInput, LineInput, VoucherInput
+from .schemas import BatchSettleInput, InvoiceInput, LineInput, VoucherInput
 
 ZERO = Decimal("0.00")
 
@@ -359,6 +359,132 @@ def settle_invoice(db, user, invoice_id, payload):
     invoice.paid += payload.amount
     db.add(
         Settlement(invoice_id=invoice.id, voucher_id=voucher.id, amount=payload.amount)
+    )
+    db.flush()
+    return voucher
+
+
+def validate_batch_settlement(db, user, payload):
+    bank = account(db, user, payload.account_id)
+    if bank.category not in ("bank", "cash"):
+        fail("Select a bank or cash account.")
+    party = account(db, user, payload.party_id)
+    allocations = payload.allocations
+    invoice_ids = [item.invoice_id for item in allocations]
+    if len(invoice_ids) != len(set(invoice_ids)):
+        fail("Each invoice can appear only once in a batch payment.")
+    invoices = {}
+    for invoice_id in sorted(invoice_ids):
+        invoice = db.scalar(
+            select(Invoice)
+            .where(
+                Invoice.id == invoice_id,
+                Invoice.company_id == user.company_id,
+            )
+            .with_for_update()
+        )
+        if not invoice:
+            fail("One of the selected invoices was not found in this company.", 404)
+        if invoice.party_id != party.id:
+            fail(
+                "A batch payment can include invoices for one customer or supplier only."
+            )
+        invoices[invoice_id] = invoice
+    kinds = {invoice.kind for invoice in invoices.values()}
+    if len(kinds) != 1:
+        fail("A batch payment cannot mix sales and purchase invoices.")
+    kind = kinds.pop()
+    expected_category = "customer" if kind == "sale" else "supplier"
+    if party.category != expected_category:
+        fail(f"Select a {expected_category} account for these invoices.")
+    total = ZERO
+    for allocation in allocations:
+        invoice = invoices[allocation.invoice_id]
+        outstanding = invoice.total - invoice.paid
+        if allocation.amount > outstanding:
+            fail(f"Allocation for {invoice.number} exceeds its outstanding amount.")
+        if payload.date < invoice.date:
+            fail(f"Payment date cannot be before invoice {invoice.number}.")
+        total += allocation.amount
+    if total > Decimal("99999999999999.99"):
+        fail("Batch payment exceeds the supported amount range.")
+    validate_date(db, user, payload.date)
+    return bank, party, invoices, kind, total
+
+
+def settle_batch(db, user, payload: BatchSettleInput, source="manual"):
+    write_access(user)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{user.company_id}:{payload.request_key}"},
+    )
+    prior = db.scalar(
+        select(Voucher)
+        .where(
+            Voucher.company_id == user.company_id,
+            Voucher.request_key == payload.request_key,
+        )
+        .with_for_update()
+    )
+    if prior:
+        existing = {
+            item.invoice_id: item.amount
+            for item in db.scalars(
+                select(Settlement).where(Settlement.voucher_id == prior.id)
+            )
+        }
+        incoming = {item.invoice_id: item.amount for item in payload.allocations}
+        if (
+            existing != incoming
+            or prior.date != payload.date
+            or payload.account_id not in [line.account_id for line in prior.lines]
+            or payload.party_id not in [line.account_id for line in prior.lines]
+        ):
+            fail(
+                "This request key belongs to a different payment. Start a new entry.",
+                409,
+            )
+        return prior
+    bank, party, invoices, kind, total = validate_batch_settlement(db, user, payload)
+    sale = kind == "sale"
+    voucher = post_voucher(
+        db,
+        user,
+        VoucherInput(
+            kind="receipt" if sale else "payment",
+            date=payload.date,
+            description=f"Batch settlement for {party.name}",
+            request_key=payload.request_key,
+            lines=[
+                LineInput(
+                    account_id=bank.id,
+                    debit=total if sale else ZERO,
+                    credit=ZERO if sale else total,
+                ),
+                LineInput(
+                    account_id=party.id,
+                    debit=ZERO if sale else total,
+                    credit=total if sale else ZERO,
+                ),
+            ],
+        ),
+        source=source,
+    )
+    for allocation in payload.allocations:
+        invoice = invoices[allocation.invoice_id]
+        invoice.paid += allocation.amount
+        db.add(
+            Settlement(
+                invoice_id=invoice.id,
+                voucher_id=voucher.id,
+                amount=allocation.amount,
+            )
+        )
+    audit(
+        db,
+        user,
+        "Batch settlement posted",
+        f"{party.name} · {len(payload.allocations)} invoices · {total}",
     )
     db.flush()
     return voucher

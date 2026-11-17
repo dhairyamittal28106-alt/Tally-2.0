@@ -382,6 +382,7 @@ export function Invoices({
   company,
   onCreate,
   onSettle,
+  onBatchSettle,
 }: {
   invoices: Invoice[];
   kind: string;
@@ -389,6 +390,7 @@ export function Invoices({
   company: string;
   onCreate: () => void;
   onSettle: (invoice: Invoice) => void;
+  onBatchSettle: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Invoice | null>(null);
@@ -421,9 +423,16 @@ export function Invoices({
           </p>
         </div>
         {canWrite && (
-          <button className="primary" onClick={onCreate}>
-            <Plus size={17} /> {sale ? "New invoice" : "New purchase bill"}
-          </button>
+          <div className="inventory-actions">
+            {outstanding > 0 && (
+              <button className="secondary" onClick={onBatchSettle}>
+                {sale ? "Receive multiple" : "Pay multiple"}
+              </button>
+            )}
+            <button className="primary" onClick={onCreate}>
+              <Plus size={17} /> {sale ? "New invoice" : "New purchase bill"}
+            </button>
+          </div>
         )}
       </div>
       <div className="mini-metrics">

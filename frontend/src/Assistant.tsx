@@ -321,6 +321,11 @@ function DraftCard({
     rate: string;
     tax_rate: string;
   }[];
+  const allocations = (payload.allocations || []) as {
+    number: string;
+    invoice_id: string;
+    amount: string;
+  }[];
   return (
     <section className="draft-card">
       <div className="draft-heading">
@@ -371,6 +376,28 @@ function DraftCard({
             </span>
           </div>
         ))}
+        {draft.action === "settlement" && (
+          <>
+            <div className="draft-line">
+              <span>Party</span>
+              <strong>{String(payload.party)}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Bank or cash</span>
+              <strong>{String(payload.bank)}</strong>
+            </div>
+            {allocations.map((allocation) => (
+              <div className="draft-line" key={allocation.invoice_id}>
+                <span>{allocation.number}</span>
+                <strong>{currency(allocation.amount)}</strong>
+              </div>
+            ))}
+            <div className="draft-line">
+              <strong>Total</strong>
+              <strong>{currency(String(payload.total))}</strong>
+            </div>
+          </>
+        )}
         {draft.action === "stock" && (
           <>
             <div className="draft-line">
@@ -424,7 +451,7 @@ function DraftCard({
             </div>
           </>
         )}
-        {payload.total !== undefined && (
+        {payload.total !== undefined && draft.action !== "settlement" && (
           <div className="draft-line">
             <strong>Total</strong>
             <strong>{currency(String(payload.total))}</strong>
@@ -445,7 +472,13 @@ function DraftCard({
               onClick={() => onAction("confirm")}
             >
               <Check size={15} />
-              {draft.action === "reconciliation" ? "Confirm match" : "Confirm & post"}
+              {draft.action === "reconciliation"
+                ? "Confirm match"
+                : draft.action === "settlement"
+                  ? payload.kind === "sale"
+                    ? "Confirm receipt"
+                    : "Confirm payment"
+                  : "Confirm & post"}
             </button>
           </div>
         )}

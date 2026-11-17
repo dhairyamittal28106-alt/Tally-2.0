@@ -24,7 +24,7 @@ Audit is not just an inventory tracker or a chatbot that explains accounting. Th
 
 Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and ledgers, balanced vouchers, voucher reversals, sales and purchase invoices, partial settlements, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
 
-The assistant has a cloud tool-calling adapter with reviewable voucher/invoice drafts and token tracking. Without a configured provider key and model, it clearly exposes a small deterministic local-command mode. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
+The assistant has a cloud tool-calling adapter with reviewable voucher, invoice, and stock-movement drafts and token tracking. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, and inventory lookups. Browser voice input and text-PDF extraction are wired into the assistant. Live cloud AI and microphone transcription still require external configuration and verification.
 
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 

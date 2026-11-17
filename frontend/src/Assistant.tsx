@@ -363,6 +363,38 @@ function DraftCard({
             </span>
           </div>
         ))}
+        {draft.action === "stock" && (
+          <>
+            <div className="draft-line">
+              <span>Product</span>
+              <strong>{String(payload.product || "Selected product")}</strong>
+            </div>
+            <div className="draft-line">
+              <span>Movement</span>
+              <strong>{String(payload.kind)}</strong>
+            </div>
+            <div className="draft-line">
+              <span>From</span>
+              <strong>{String(payload.warehouse || "Selected warehouse")}</strong>
+            </div>
+            {payload.destination && (
+              <div className="draft-line">
+                <span>To</span>
+                <strong>{String(payload.destination)}</strong>
+              </div>
+            )}
+            <div className="draft-line">
+              <span>Quantity</span>
+              <strong>{String(payload.quantity)}</strong>
+            </div>
+            {Number(payload.unit_cost) > 0 && (
+              <div className="draft-line">
+                <span>Unit cost</span>
+                <strong>{currency(String(payload.unit_cost))}</strong>
+              </div>
+            )}
+          </>
+        )}
         {payload.total !== undefined && (
           <div className="draft-line">
             <strong>Total</strong>

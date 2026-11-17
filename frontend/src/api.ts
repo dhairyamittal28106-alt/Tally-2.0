@@ -24,6 +24,13 @@ export type Voucher = {
     debit: string;
     credit: string;
   }[];
+  settlements: {
+    invoice_number: string;
+    party: string;
+    kind: string;
+    amount: string;
+    reversed: boolean;
+  }[];
 };
 export type Invoice = {
   id: string;

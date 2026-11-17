@@ -328,7 +328,9 @@ def settle_invoice(db, user, invoice_id, payload):
     if prior:
         prior_settlement = db.scalar(
             select(Settlement).where(
-                Settlement.voucher_id == prior.id, Settlement.invoice_id == invoice.id
+                Settlement.voucher_id == prior.id,
+                Settlement.invoice_id == invoice.id,
+                Settlement.reversed_by_id.is_(None),
             )
         )
         if not prior_settlement:
@@ -442,12 +444,12 @@ def settle_batch(db, user, payload: BatchSettleInput, source="manual"):
         .with_for_update()
     )
     if prior:
-        existing = {
-            item.invoice_id: item.amount
-            for item in db.scalars(
-                select(Settlement).where(Settlement.voucher_id == prior.id)
-            )
-        }
+        prior_settlements = list(
+            db.scalars(select(Settlement).where(Settlement.voucher_id == prior.id))
+        )
+        if any(item.reversed_by_id for item in prior_settlements):
+            fail("This payment has been reversed. Use a new request key.", 409)
+        existing = {item.invoice_id: item.amount for item in prior_settlements}
         incoming = {item.invoice_id: item.amount for item in payload.allocations}
         if (
             existing != incoming
@@ -526,15 +528,42 @@ def reverse_voucher(db, user, voucher_id, reversal_date):
         select(InvoiceAdjustment.id).where(InvoiceAdjustment.voucher_id == original.id)
     ):
         fail("Invoice adjustment notes must be corrected with a new adjustment note.")
-    if db.scalar(select(Invoice).where(Invoice.voucher_id == original.id)) or db.scalar(
-        select(Settlement).where(Settlement.voucher_id == original.id)
-    ):
-        fail(
-            "Invoice and settlement reversals require credit-note allocation, which is not available in this release."
+    if db.scalar(select(Invoice.id).where(Invoice.voucher_id == original.id)):
+        fail("Invoice postings must be corrected with an invoice adjustment note.")
+    settlements = list(
+        db.scalars(
+            select(Settlement)
+            .where(
+                Settlement.voucher_id == original.id,
+                Settlement.reversed_by_id.is_(None),
+            )
+            .with_for_update()
         )
+    )
+    invoices = {}
+    for invoice_id in sorted({item.invoice_id for item in settlements}):
+        invoice = db.scalar(
+            select(Invoice)
+            .where(
+                Invoice.id == invoice_id,
+                Invoice.company_id == user.company_id,
+            )
+            .with_for_update()
+        )
+        if not invoice:
+            fail("The invoice for this settlement was not found in this company.", 404)
+        invoices[invoice_id] = invoice
+    reversed_amounts = {}
+    for settlement in settlements:
+        reversed_amounts[settlement.invoice_id] = (
+            reversed_amounts.get(settlement.invoice_id, ZERO) + settlement.amount
+        )
+    for invoice_id, amount in reversed_amounts.items():
+        if invoices[invoice_id].paid < amount:
+            fail("The invoice payment balance is inconsistent; reversal was stopped.", 409)
     if reversal_date < original.date:
         fail("Reversal cannot predate the original voucher.")
-    return post_voucher(
+    reversal = post_voucher(
         db,
         user,
         VoucherInput(
@@ -549,6 +578,18 @@ def reverse_voucher(db, user, voucher_id, reversal_date):
         ),
         reverses_id=original.id,
     )
+    for settlement in settlements:
+        settlement.reversed_by_id = reversal.id
+    for invoice_id, amount in reversed_amounts.items():
+        invoices[invoice_id].paid -= amount
+    if settlements:
+        audit(
+            db,
+            user,
+            "Invoice settlement reversed",
+            f"{original.number} · {len(settlements)} allocations",
+        )
+    return reversal
 
 
 def balances(db, user, start=None, end=None):
@@ -690,6 +731,15 @@ def serialize_voucher(db, user, voucher):
             select(Account).where(Account.company_id == user.company_id)
         )
     }
+    allocations = db.execute(
+        select(Settlement, Invoice)
+        .join(Invoice, Invoice.id == Settlement.invoice_id)
+        .where(
+            Settlement.voucher_id == voucher.id,
+            Invoice.company_id == user.company_id,
+        )
+        .order_by(Invoice.number)
+    ).all()
     return {
         "id": voucher.id,
         "number": voucher.number,
@@ -710,6 +760,16 @@ def serialize_voucher(db, user, voucher):
                 "credit": str(x.credit),
             }
             for x in voucher.lines
+        ],
+        "settlements": [
+            {
+                "invoice_number": invoice.number,
+                "party": names.get(invoice.party_id, "Unknown account"),
+                "kind": invoice.kind,
+                "amount": str(settlement.amount),
+                "reversed": settlement.reversed_by_id is not None,
+            }
+            for settlement, invoice in allocations
         ],
     }
 

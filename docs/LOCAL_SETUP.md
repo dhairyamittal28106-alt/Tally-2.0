@@ -112,7 +112,7 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 - Bank reconciliation imports UTF-8 CSV statements using the provided template, suggests exact-amount ledger entries within five days, and lets a user confirm or undo matches. It does not connect to banks directly or create accounting entries for unmatched lines.
 - Sales credit and supplier debit adjustment notes reduce an open invoice and post an accounting voucher. They reverse the configured invoice tax amount for internal books only, do not issue statutory GST documents or file returns, and do not change physical stock. Record returned stock separately in Inventory.
 - Invoice tax uses a single configurable rate per line. This is not a GST-compliant invoice, GST return, or e-invoicing implementation.
-- Vouchers support traceable reversal. Invoice and settlement reversals are deliberately blocked until credit-note allocation is implemented.
+- Vouchers and invoice settlements support traceable reversal. Reversing a single or batch settlement restores each invoice's paid balance and retains both the original and reversal entries. Invoice postings themselves must be corrected with a credit/debit adjustment note.
 - Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.
 - Date handling currently follows the backend's local date. Production deployments should configure the business timezone consistently.
 - Each login belongs to one company; creating a separate company uses a separate owner account. In-session company switching is not implemented.

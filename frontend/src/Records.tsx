@@ -364,14 +364,44 @@ export function Vouchers({
               ))}
             </tbody>
           </table>
+          {selected.settlements.length > 0 && (
+            <section className="voucher-allocations">
+              <h3>Invoice allocations</h3>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Party</th>
+                      <th>Type</th>
+                      <th className="right">Amount</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selected.settlements.map((allocation) => (
+                      <tr key={allocation.invoice_number}>
+                        <td className="strong">{allocation.invoice_number}</td>
+                        <td>{allocation.party}</td>
+                        <td className="capitalize">{allocation.kind}</td>
+                        <td className="right">{currency(allocation.amount)}</td>
+                        <td>{allocation.reversed ? "Reversed" : "Active"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
           {canWrite && !selected.reversed && !selected.reverses_id && (
             <div className="reversal-area">
               {reversing ? (
                 <>
                   <p>
                     A reversal creates an opposite entry and retains this
-                    original. Invoice settlements and invoice postings cannot be
-                    reversed in this release.
+                    original. Reversing an invoice settlement also restores its
+                    allocation to the invoice balance. Invoice postings must be
+                    corrected with an adjustment note.
                   </p>
                   <label>
                     Reversal date

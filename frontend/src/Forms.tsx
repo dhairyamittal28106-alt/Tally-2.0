@@ -7,6 +7,7 @@ import {
   today,
   type Account,
   type Invoice,
+  type Inventory,
 } from "./api";
 import { ErrorBox, Modal } from "./ui";
 
@@ -280,10 +281,11 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
 
 export function InvoiceForm({
   accounts,
+  inventory,
   onClose,
   onSaved,
   kind,
-}: Props & { kind: string }) {
+}: Props & { kind: string; inventory: Inventory }) {
   const [items, setItems] = useState([
     {
       id: requestKey(),
@@ -291,6 +293,8 @@ export function InvoiceForm({
       quantity: "1",
       rate: "",
       tax_rate: "0",
+      product_id: "",
+      warehouse_id: "",
     },
   ]);
   const [error, setError] = useState("");
@@ -328,7 +332,11 @@ export function InvoiceForm({
         ...Object.fromEntries(new FormData(event.currentTarget)),
         kind,
         request_key: key.current,
-        items: items.map(({ id, ...x }) => x),
+        items: items.map(({ id, ...x }) => ({
+          ...x,
+          product_id: x.product_id || null,
+          warehouse_id: x.warehouse_id || null,
+        })),
       });
       onSaved();
     } catch (e) {
@@ -379,6 +387,8 @@ export function InvoiceForm({
         </div>
         <div className="item-head">
           <span>Description</span>
+          <span>Stock item</span>
+          <span>Warehouse</span>
           <span>Qty</span>
           <span>Rate (₹)</span>
           <span>Tax %</span>
@@ -394,6 +404,49 @@ export function InvoiceForm({
               value={item.description}
               onChange={(e) => update(item.id, "description", e.target.value)}
             />
+            <select
+              aria-label={`Item ${index + 1} stock product`}
+              value={item.product_id}
+              onChange={(e) => {
+                const selected = inventory.products.find(
+                  (p) => p.id === e.target.value,
+                );
+                setItems((prev) =>
+                  prev.map((x) =>
+                    x.id === item.id
+                      ? {
+                          ...x,
+                          product_id: e.target.value,
+                          description: selected?.name || x.description,
+                          rate: sale
+                            ? selected?.selling_price || x.rate
+                            : x.rate,
+                        }
+                      : x,
+                  ),
+                );
+              }}
+            >
+              <option value="">Service / untracked</option>
+              {inventory.products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.sku} · {p.name} ({p.quantity})
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={`Item ${index + 1} warehouse`}
+              value={item.warehouse_id}
+              disabled={!item.product_id}
+              onChange={(e) => update(item.id, "warehouse_id", e.target.value)}
+            >
+              <option value="">Choose warehouse</option>
+              {inventory.warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
             <input
               aria-label={`Item ${index + 1} quantity`}
               required
@@ -445,6 +498,8 @@ export function InvoiceForm({
                 quantity: "1",
                 rate: "",
                 tax_rate: "0",
+                product_id: "",
+                warehouse_id: "",
               },
             ])
           }

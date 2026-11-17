@@ -1,0 +1,449 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowRightLeft,
+  Boxes,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  currency,
+  api,
+  displayDate,
+  post,
+  requestKey,
+  today,
+  type Inventory,
+  type StockLedgerEntry,
+  type StockProduct,
+} from "./api";
+import { Empty, ErrorBox, Modal, Status } from "./ui";
+
+export default function InventoryPage({
+  data,
+  canWrite,
+  onChanged,
+}: {
+  data: Inventory;
+  canWrite: boolean;
+  onChanged: () => void;
+}) {
+  const [modal, setModal] = useState("");
+  const [selected, setSelected] = useState<StockProduct | null>(null);
+  const [search, setSearch] = useState("");
+  const rows = data.products.filter((x) =>
+    `${x.name} ${x.sku}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">PRODUCTS, STOCK & COST</div>
+          <h1>Inventory</h1>
+          <p className="muted">
+            Track quantities and weighted average cost across warehouses.
+          </p>
+        </div>
+        {canWrite && (
+          <div className="inventory-actions">
+            <button className="secondary" onClick={() => setModal("warehouse")}>
+              Add warehouse
+            </button>
+            <button className="primary" onClick={() => setModal("product")}>
+              <Plus size={16} /> New product
+            </button>
+            <button className="secondary" onClick={() => setModal("movement")}>
+              <SlidersHorizontal size={16} /> Stock movement
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="mini-metrics">
+        <div>
+          <span>Inventory value</span>
+          <strong>{currency(data.total_value)}</strong>
+        </div>
+        <div>
+          <span>Products</span>
+          <strong>{data.products.length}</strong>
+        </div>
+        <div>
+          <span>At or below reorder level</span>
+          <strong>{data.low_stock_count}</strong>
+        </div>
+      </div>
+      <section className="panel">
+        <div className="list-toolbar">
+          <div className="search-field">
+            <Search size={17} />
+            <input
+              aria-label="Search products"
+              placeholder="Search product or SKU…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <span className="muted small">
+            {rows.length} products · {data.warehouses.length} warehouses
+          </span>
+        </div>
+        {rows.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Stock</th>
+                  <th>Average cost</th>
+                  <th>Stock value</th>
+                  <th>Reorder</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <button
+                        className="table-link"
+                        onClick={() => setSelected(item)}
+                      >
+                        {item.name}
+                      </button>
+                      <small>
+                        {item.sku} · {item.unit}
+                      </small>
+                    </td>
+                    <td className="strong">
+                      {item.quantity} {item.unit}
+                    </td>
+                    <td>
+                      {item.quantity === "0.000"
+                        ? currency(0)
+                        : currency(Number(item.value) / Number(item.quantity))}
+                    </td>
+                    <td className="strong">{currency(item.value)}</td>
+                    <td>
+                      <Status value={item.low_stock ? "Reorder" : "In stock"} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty
+            title="No products yet"
+            detail="Add a product and warehouse, then record opening stock to start tracking inventory."
+          >
+            <Boxes size={24} />
+          </Empty>
+        )}
+      </section>
+      {modal && (
+        <InventoryModal
+          mode={modal}
+          data={data}
+          onClose={() => setModal("")}
+          onSaved={() => {
+            setModal("");
+            onChanged();
+          }}
+        />
+      )}
+      {selected && (
+        <ProductDetails
+          item={selected}
+          data={data}
+          onClose={() => setSelected(null)}
+          onMovement={() => {
+            setSelected(null);
+            setModal("movement");
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ProductDetails({
+  item,
+  data,
+  onClose,
+  onMovement,
+}: {
+  item: StockProduct;
+  data: Inventory;
+  onClose: () => void;
+  onMovement: () => void;
+}) {
+  const [entries, setEntries] = useState<StockLedgerEntry[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<StockLedgerEntry[]>(`/inventory/products/${item.id}/ledger`)
+      .then(setEntries)
+      .catch((e) => setError((e as Error).message));
+  }, [item.id]);
+  return (
+    <Modal title={`${item.name} · ${item.sku}`} onClose={onClose} wide>
+      <div className="summary-box">
+        <strong>
+          {item.quantity} {item.unit} · {currency(item.value)} total value
+        </strong>
+        <span>
+          Weighted average cost is recalculated as stock arrives. Sales reduce
+          inventory at the current cost.
+        </span>
+      </div>
+      {item.positions.map((p) => (
+        <div className="report-row" key={p.warehouse_id}>
+          <span>
+            {data.warehouses.find((w) => w.id === p.warehouse_id)?.name ||
+              "Warehouse"} · {p.quantity} {item.unit}
+          </span>
+          <strong>
+            {currency(p.value)} · {currency(p.average_cost)}/unit
+          </strong>
+        </div>
+      ))}
+      <h3 className="section-title">Recent stock movements</h3>
+      <ErrorBox error={error} />
+      {entries.length ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Movement</th>
+                <th>Warehouse</th>
+                <th>Quantity</th>
+                <th>Stock after</th>
+                <th>Value after</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{displayDate(entry.date)}</td>
+                  <td>
+                    {entry.kind}
+                    <small>{entry.description}</small>
+                  </td>
+                  <td>{entry.warehouse}</td>
+                  <td>{entry.quantity} {item.unit}</td>
+                  <td>{entry.balance_quantity} {item.unit}</td>
+                  <td>{currency(entry.balance_value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : !error ? (
+        <p className="muted">No stock movements recorded yet.</p>
+      ) : null}
+      <div className="modal-actions">
+        <button className="secondary" onClick={onClose}>Close</button>
+        <button className="primary" onClick={onMovement}>
+          <ArrowRightLeft size={16} /> Record movement
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function InventoryModal({
+  mode,
+  data,
+  onClose,
+  onSaved,
+}: {
+  mode: string;
+  data: Inventory;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState(mode === "movement" ? "opening" : "opening");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const f = Object.fromEntries(new FormData(e.currentTarget));
+    try {
+      if (mode === "product") await post("/inventory/products", f);
+      else if (mode === "warehouse") await post("/inventory/warehouses", f);
+      else
+        await post("/inventory/movements", {
+          ...f,
+          kind,
+          request_key: requestKey(),
+          unit_cost: f.unit_cost || "0",
+          destination_id: f.destination_id || null,
+        });
+      onSaved();
+    } catch (x) {
+      setError((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const title =
+    mode === "product"
+      ? "Create product"
+      : mode === "warehouse"
+        ? "Create warehouse"
+        : "Record stock movement";
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        {mode === "product" ? (
+          <>
+            <label>
+              SKU
+              <input name="sku" required maxLength={50} />
+            </label>
+            <label>
+              Product name
+              <input name="name" required minLength={2} />
+            </label>
+            <div className="form-grid">
+              <label>
+                Unit
+                <input name="unit" defaultValue="pcs" required />
+              </label>
+              <label>
+                Reorder level
+                <input
+                  name="reorder_level"
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  defaultValue="0"
+                />
+              </label>
+            </div>
+            <label>
+              Selling price (₹)
+              <input
+                name="selling_price"
+                type="number"
+                min="0"
+                step="0.01"
+                defaultValue="0"
+              />
+            </label>
+          </>
+        ) : mode === "warehouse" ? (
+          <label>
+            Warehouse name
+            <input name="name" required minLength={2} />
+          </label>
+        ) : (
+          <>
+            <label>
+              Movement type
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                {[
+                  ["opening", "Opening stock"],
+                  ["adjustment_in", "Stock increase"],
+                  ["adjustment_out", "Stock decrease"],
+                  ["transfer", "Warehouse transfer"],
+                ].map(([v, l]) => (
+                  <option value={v} key={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Product
+              <select name="product_id" required>
+                <option value="">Choose product</option>
+                {data.products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.sku} · {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Source warehouse
+              <select name="warehouse_id" required>
+                <option value="">Choose warehouse</option>
+                {data.warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {kind === "transfer" && (
+              <label>
+                Destination warehouse
+                <select name="destination_id" required>
+                  <option value="">Choose destination</option>
+                  {data.warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="form-grid">
+              <label>
+                Quantity
+                <input
+                  name="quantity"
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  required
+                />
+              </label>
+              {["opening", "adjustment_in"].includes(kind) && (
+                <label>
+                  Unit cost (₹)
+                  <input
+                    name="unit_cost"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                  />
+                </label>
+              )}
+            </div>
+            <label>
+              Date
+              <input name="date" type="date" defaultValue={today()} required />
+            </label>
+            <label>
+              Description
+              <input
+                name="description"
+                minLength={3}
+                maxLength={500}
+                required
+                placeholder="Reason for this movement"
+              />
+            </label>
+            <p className="form-note">
+              Opening stock posts against Capital. Adjustments update
+              accounting. Transfers preserve total value.
+            </p>
+          </>
+        )}
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : mode === "movement" ? "Post movement" : title}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

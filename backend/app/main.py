@@ -31,6 +31,7 @@ from .accounting import (
     write_access,
 )
 from .assistant import confirm, draft_view, message_view, provider_mode, respond
+from .inventory import ledger as stock_ledger, post_stock, snapshot
 from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
 from .database import Base, engine, get_db
 from .models import (
@@ -44,6 +45,8 @@ from .models import (
     Usage,
     User,
     Voucher,
+    Product,
+    Warehouse,
 )
 from .schemas import (
     AccountInput,
@@ -55,6 +58,9 @@ from .schemas import (
     SettleInput,
     Setup,
     VoucherInput,
+    ProductInput,
+    WarehouseInput,
+    StockInput,
 )
 
 
@@ -149,6 +155,7 @@ def setup(payload: Setup, request: Request, response: Response, db=Depends(get_d
     )
     db.add(company)
     db.flush()
+    db.add(Warehouse(company_id=company.id, name="Main warehouse"))
     user = User(
         company_id=company.id,
         name=payload.name.strip(),
@@ -308,6 +315,70 @@ def reverse(
 @app.get("/api/invoices")
 def invoices(user=Depends(current_user), db=Depends(get_db)):
     return invoice_list(db, user)
+
+
+@app.get("/api/inventory")
+def inventory(user=Depends(current_user), db=Depends(get_db)):
+    return snapshot(db, user)
+
+
+@app.post("/api/inventory/products")
+def create_product(
+    payload: ProductInput, user=Depends(current_user), db=Depends(get_db)
+):
+    write_access(user)
+    sku = payload.sku.strip().upper()
+    if db.scalar(
+        select(Product).where(
+            Product.company_id == user.company_id,
+            func.lower(Product.sku) == sku.lower(),
+        )
+    ):
+        fail("A product with this SKU already exists.", 409)
+    item = Product(
+        company_id=user.company_id,
+        sku=sku,
+        name=payload.name.strip(),
+        unit=payload.unit.strip(),
+        reorder_level=payload.reorder_level,
+        selling_price=payload.selling_price,
+    )
+    db.add(item)
+    audit(db, user, "Product created", f"{sku} · {item.name}")
+    db.commit()
+    return {"id": item.id}
+
+
+@app.post("/api/inventory/warehouses")
+def create_warehouse(
+    payload: WarehouseInput, user=Depends(current_user), db=Depends(get_db)
+):
+    write_access(user)
+    name = payload.name.strip()
+    if db.scalar(
+        select(Warehouse).where(
+            Warehouse.company_id == user.company_id,
+            func.lower(Warehouse.name) == name.lower(),
+        )
+    ):
+        fail("A warehouse with this name already exists.", 409)
+    item = Warehouse(company_id=user.company_id, name=name)
+    db.add(item)
+    audit(db, user, "Warehouse created", name)
+    db.commit()
+    return {"id": item.id}
+
+
+@app.post("/api/inventory/movements")
+def stock_movement(payload: StockInput, user=Depends(current_user), db=Depends(get_db)):
+    result = post_stock(db, user, payload)
+    db.commit()
+    return {"id": result.id, "voucher_id": result.voucher_id}
+
+
+@app.get("/api/inventory/products/{product_id}/ledger")
+def product_ledger(product_id: str, user=Depends(current_user), db=Depends(get_db)):
+    return stock_ledger(db, user, product_id)
 
 
 @app.post("/api/invoices")

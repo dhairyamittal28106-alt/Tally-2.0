@@ -25,6 +25,7 @@ from .accounting import (
     write_access,
 )
 from .models import Account, ChatMessage, Company, Draft, Usage
+from .inventory import snapshot as inventory_snapshot
 from .schemas import InvoiceInput, VoucherInput
 
 
@@ -155,6 +156,11 @@ TOOLS = [
         "input_schema": {"type": "object", "properties": {}},
     },
     {
+        "name": "inventory_status",
+        "description": "Read current product quantities, warehouse positions, weighted average costs, inventory value, and low-stock alerts.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "prepare_voucher",
         "description": "Prepare a balanced voucher for explicit human approval. This does not post anything. Only use when the user requests a financial change.",
         "input_schema": tool_schema(VoucherInput),
@@ -188,6 +194,8 @@ def execute_tool(db, user, name, arguments):
                 x for x in invoice_list(db, user) if Decimal(x["outstanding"]) > 0
             ][:100]
         }
+    if name == "inventory_status":
+        return inventory_snapshot(db, user)
     if name in ("prepare_voucher", "prepare_invoice"):
         return {
             "draft": prepare(

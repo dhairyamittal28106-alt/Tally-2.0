@@ -82,9 +82,22 @@ def validate_lines(db, user, lines):
 
 
 def post_voucher(
-    db, user, payload, source="manual", reverses_id=None, internal_kind=None
+    db,
+    user,
+    payload,
+    source="manual",
+    reverses_id=None,
+    internal_kind=None,
+    stock_allowed=False,
 ):
     write_access(user)
+    if not stock_allowed and any(
+        account(db, user, line.account_id).category == "inventory_control"
+        for line in payload.lines
+    ):
+        fail(
+            "Inventory Control is managed by stock movements and tracked invoices. Use Inventory to adjust stock."
+        )
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         {"key": f"{user.company_id}:{payload.request_key}"},
@@ -151,7 +164,7 @@ def invoice_values(payload):
         tax += item_tax
         items.append(
             {
-                **item.model_dump(mode="json"),
+                **item.model_dump(mode="json", exclude_none=True),
                 "subtotal": str(base),
                 "tax": str(item_tax),
                 "total": str(base + item_tax),
@@ -202,6 +215,9 @@ def post_invoice(db, user, payload: InvoiceInput, source="manual"):
     items, subtotal, tax = invoice_values(payload)
     total = subtotal + tax
     sales = payload.kind == "sale"
+    from .inventory import control_account, invoice_movements, stock_account
+
+    movements, inventory_value, cost_of_sales = invoice_movements(db, user, payload)
     main = named_account(db, user, "Sales" if sales else "Purchases")
     lines = [
         LineInput(
@@ -209,12 +225,32 @@ def post_invoice(db, user, payload: InvoiceInput, source="manual"):
             debit=total if sales else ZERO,
             credit=ZERO if sales else total,
         ),
-        LineInput(
-            account_id=main.id,
-            debit=ZERO if sales else subtotal,
-            credit=subtotal if sales else ZERO,
-        ),
     ]
+    main_amount = subtotal if sales else subtotal - inventory_value
+    if main_amount:
+        lines.append(
+            LineInput(
+                account_id=main.id,
+                debit=ZERO if sales else main_amount,
+                credit=main_amount if sales else ZERO,
+            )
+        )
+    if inventory_value:
+        lines.append(
+            LineInput(account_id=stock_account(db, user).id, debit=inventory_value)
+        )
+    if cost_of_sales:
+        lines.extend(
+            [
+                LineInput(
+                    account_id=control_account(
+                        db, user, "Cost of Goods Sold", "expense"
+                    ).id,
+                    debit=cost_of_sales,
+                ),
+                LineInput(account_id=stock_account(db, user).id, credit=cost_of_sales),
+            ]
+        )
     if tax:
         tax_account = named_account(db, user, "Output Tax" if sales else "Input Tax")
         lines.append(
@@ -236,7 +272,10 @@ def post_invoice(db, user, payload: InvoiceInput, source="manual"):
         ),
         source=source,
         internal_kind=payload.kind,
+        stock_allowed=True,
     )
+    for movement in movements:
+        movement.voucher_id = voucher.id
     invoice = Invoice(
         company_id=user.company_id,
         voucher_id=voucher.id,
@@ -338,6 +377,10 @@ def reverse_voucher(db, user, voucher_id, reversal_date):
         select(Voucher).where(Voucher.reverses_id == original.id)
     ):
         fail("This voucher is a reversal or has already been reversed.")
+    if original.kind == "stock":
+        fail(
+            "Inventory vouchers must be corrected with a new stock movement so quantity and valuation stay aligned."
+        )
     if db.scalar(select(Invoice).where(Invoice.voucher_id == original.id)) or db.scalar(
         select(Settlement).where(Settlement.voucher_id == original.id)
     ):

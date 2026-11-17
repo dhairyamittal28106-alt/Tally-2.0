@@ -40,11 +40,48 @@ export type Invoice = {
   status: string;
   items: {
     description: string;
+    product_id?: string;
+    warehouse_id?: string;
     quantity: string;
     rate: string;
     tax_rate: string;
     total: string;
   }[];
+};
+export type StockProduct = {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  selling_price: string;
+  reorder_level: string;
+  quantity: string;
+  value: string;
+  low_stock: boolean;
+  positions: {
+    warehouse_id: string;
+    quantity: string;
+    value: string;
+    average_cost: string;
+  }[];
+};
+export type Warehouse = { id: string; name: string };
+export type StockLedgerEntry = {
+  id: string;
+  date: string;
+  warehouse: string;
+  kind: string;
+  quantity: string;
+  value: string;
+  balance_quantity: string;
+  balance_value: string;
+  description: string;
+};
+export type Inventory = {
+  products: StockProduct[];
+  warehouses: Warehouse[];
+  total_value: string;
+  low_stock_count: number;
 };
 export type Identity = {
   user: { id: string; name: string; email: string; role: string };

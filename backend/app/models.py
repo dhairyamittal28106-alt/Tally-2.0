@@ -174,3 +174,71 @@ class Usage(Base):
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Product(Base):
+    __tablename__ = "products"
+    __table_args__ = (UniqueConstraint("company_id", "sku"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    sku: Mapped[str] = mapped_column(String(50))
+    name: Mapped[str] = mapped_column(String(160))
+    unit: Mapped[str] = mapped_column(String(20), default="pcs")
+    reorder_level: Mapped[Decimal] = mapped_column(Numeric(16, 3), default=0)
+    selling_price: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=0)
+
+
+class Warehouse(Base):
+    __tablename__ = "warehouses"
+    __table_args__ = (UniqueConstraint("company_id", "name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    name: Mapped[str] = mapped_column(String(100))
+
+
+class StockBalance(Base):
+    __tablename__ = "stock_balances"
+    __table_args__ = (
+        UniqueConstraint("product_id", "warehouse_id"),
+        CheckConstraint("quantity >= 0 AND value >= 0", name="stock_nonnegative"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"))
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3), default=0)
+    value: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0)
+    last_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class StockOperation(Base):
+    __tablename__ = "stock_operations"
+    __table_args__ = (UniqueConstraint("company_id", "request_key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    request_key: Mapped[str] = mapped_column(String(100))
+    payload: Mapped[dict] = mapped_column(JSON)
+    voucher_id: Mapped[str | None] = mapped_column(
+        ForeignKey("vouchers.id"), nullable=True
+    )
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    product_id: Mapped[str] = mapped_column(ForeignKey("products.id"))
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"))
+    date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(30))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3))
+    value: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    balance_quantity: Mapped[Decimal] = mapped_column(Numeric(16, 3))
+    balance_value: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    description: Mapped[str] = mapped_column(String(500))
+    voucher_id: Mapped[str | None] = mapped_column(
+        ForeignKey("vouchers.id"), nullable=True
+    )
+    operation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("stock_operations.id"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

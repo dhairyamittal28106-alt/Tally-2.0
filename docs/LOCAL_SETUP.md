@@ -106,7 +106,7 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 
 ## Boundaries of this release
 
-- Purchases are posted to an expense account. There is no perpetual inventory or cost-of-goods-sold engine yet; profit reports must not be interpreted as inventory-adjusted trading accounts.
+- Inventory tracks products, warehouses, opening stock, adjustments, transfers, purchase receipts, and sale issues using moving weighted-average cost per warehouse. Tracked sale lines post cost of goods sold automatically. Non-stock service lines continue to post to Sales/Purchases. A movement cannot be backdated before that warehouse's latest movement; historical recosting is not implemented.
 - Invoice tax uses a single configurable rate per line. This is not a GST-compliant invoice, GST return, or e-invoicing implementation.
 - Vouchers support traceable reversal. Invoice and settlement reversals are deliberately blocked until credit-note allocation is implemented.
 - Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.

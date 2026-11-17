@@ -1058,7 +1058,8 @@ tfoot td {
 }
 .entry-line input,
 .entry-line select,
-.item-line input {
+.item-line input,
+.item-line select {
   padding: 9px 10px;
   font-size: 12px;
 }
@@ -1082,8 +1083,17 @@ tfoot td {
 .item-head,
 .item-line {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) 65px 100px 70px 30px;
+  grid-template-columns: minmax(120px, 1fr) minmax(90px, 0.8fr) minmax(
+      90px,
+      0.8fr
+    ) 50px 75px 55px 26px;
   gap: 9px;
+}
+.inventory-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .item-line {
   margin-bottom: 10px;
@@ -1977,7 +1987,10 @@ dd {
   }
   .item-head,
   .item-line {
-    grid-template-columns: minmax(100px, 1fr) 45px 70px 50px 22px;
+    grid-template-columns: minmax(86px, 1fr) minmax(74px, 0.7fr) minmax(
+        74px,
+        0.7fr
+      ) 42px 58px 42px 20px;
     gap: 5px;
   }
   .modal {
@@ -2035,7 +2048,10 @@ dd {
   }
   .item-head,
   .item-line {
-    grid-template-columns: minmax(70px, 1fr) 44px 66px 44px 20px;
+    grid-template-columns: minmax(64px, 1fr) minmax(60px, 0.7fr) minmax(
+        60px,
+        0.7fr
+      ) 38px 52px 38px 18px;
   }
 }
 @media print {

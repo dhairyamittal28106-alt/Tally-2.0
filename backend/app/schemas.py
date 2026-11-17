@@ -44,6 +44,8 @@ class VoucherInput(BaseModel):
 
 
 class ItemInput(BaseModel):
+    product_id: str | None = None
+    warehouse_id: str | None = None
     description: str = Field(min_length=1, max_length=200)
     quantity: Decimal = Field(gt=0, max_digits=10, decimal_places=3)
     rate: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
@@ -81,3 +83,33 @@ class MemberInput(BaseModel):
 
 class LockInput(BaseModel):
     locked_through: date | None
+
+
+class ProductInput(BaseModel):
+    sku: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=2, max_length=160)
+    unit: str = Field(default="pcs", min_length=1, max_length=20)
+    reorder_level: Decimal = Field(
+        default=Decimal(0), ge=0, max_digits=12, decimal_places=3
+    )
+    selling_price: Decimal = Field(
+        default=Decimal(0), ge=0, max_digits=12, decimal_places=2
+    )
+
+
+class WarehouseInput(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+
+
+class StockInput(BaseModel):
+    kind: Literal["opening", "adjustment_in", "adjustment_out", "transfer"]
+    product_id: str
+    warehouse_id: str
+    destination_id: str | None = None
+    quantity: Decimal = Field(gt=0, max_digits=12, decimal_places=3)
+    unit_cost: Decimal = Field(
+        default=Decimal(0), ge=0, max_digits=12, decimal_places=2
+    )
+    date: date
+    description: str = Field(min_length=3, max_length=500)
+    request_key: str = Field(min_length=8, max_length=100)

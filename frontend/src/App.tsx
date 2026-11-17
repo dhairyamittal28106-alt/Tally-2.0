@@ -15,6 +15,7 @@ import {
   X,
   ChartNoAxesCombined,
   Building2,
+  Boxes,
 } from "lucide-react";
 import {
   api,
@@ -24,6 +25,7 @@ import {
   type Identity,
   type Invoice,
   type Voucher,
+  type Inventory,
 } from "./api";
 import Auth from "./Auth";
 import Overview from "./Overview";
@@ -33,6 +35,7 @@ import Reports from "./Reports";
 import Settings, { Activity } from "./Settings";
 import { AccountForm, InvoiceForm, SettlementForm, VoucherForm } from "./Forms";
 import { ErrorBox, Loading, Modal } from "./ui";
+import InventoryPage from "./Inventory";
 
 const navigation = [
   { name: "Overview", icon: LayoutDashboard },
@@ -40,6 +43,7 @@ const navigation = [
   { name: "Vouchers", icon: FileText },
   { name: "Sales", icon: ShoppingBag },
   { name: "Purchases", icon: Building2 },
+  { name: "Inventory", icon: Boxes },
   { name: "Reports", icon: ChartNoAxesCombined },
 ];
 
@@ -51,6 +55,12 @@ export default function App() {
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [inventory, setInventory] = useState<Inventory>({
+    products: [],
+    warehouses: [],
+    total_value: "0",
+    low_stock_count: 0,
+  });
   const [error, setError] = useState("");
   const [assistant, setAssistant] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -71,18 +81,20 @@ export default function App() {
     if (!identity) return;
     setError("");
     try {
-      const [a, v, i, d, me] = await Promise.all([
+      const [a, v, i, d, me, stock] = await Promise.all([
         api<Account[]>("/accounts"),
         api<Voucher[]>("/vouchers"),
         api<Invoice[]>("/invoices"),
         api<Dashboard>("/dashboard"),
         api<Identity>("/me"),
+        api<Inventory>("/inventory"),
       ]);
       setAccounts(a);
       setVouchers(v);
       setInvoices(i);
       setDashboard(d);
       setIdentity(me);
+      setInventory(stock);
     } catch (e) {
       setError((e as Error).message);
       if ((e as { status: number }).status === 401) setIdentity(null);
@@ -300,6 +312,13 @@ export default function App() {
               onSettle={setSettlement}
             />
           )}{" "}
+          {page === "Inventory" && (
+            <InventoryPage
+              data={inventory}
+              canWrite={canWrite}
+              onChanged={changed}
+            />
+          )}
           {page === "Reports" && (
             <Reports
               revision={revision}
@@ -340,6 +359,7 @@ export default function App() {
       {["sale", "purchase"].includes(modal) && (
         <InvoiceForm
           accounts={accounts}
+          inventory={inventory}
           kind={modal}
           onClose={() => setModal("")}
           onSaved={saved}

@@ -14,6 +14,7 @@ from .accounting import (
     aging_report,
     audit,
     balances,
+    cash_book,
     cash_forecast,
     compare_periods,
     fail,
@@ -357,6 +358,17 @@ TOOLS = [
         "input_schema": {"type": "object", "properties": {}},
     },
     {
+        "name": "cash_book",
+        "description": "Read exact cash and bank ledger receipts, payments, counterpart accounts, opening balances, and closing balances for an optional date range. This reports posted movements and does not categorize them as statutory cash-flow activities.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start": {"type": "string", "description": "Optional YYYY-MM-DD"},
+                "end": {"type": "string", "description": "Optional YYYY-MM-DD"},
+            },
+        },
+    },
+    {
         "name": "inventory_status",
         "description": "Read current product quantities, warehouse positions, weighted average costs, inventory value, and low-stock alerts.",
         "input_schema": {"type": "object", "properties": {}},
@@ -410,6 +422,15 @@ TOOLS = [
 ]
 
 
+def cash_book_result(db, user, start=None, end=None):
+    data = cash_book(db, user, start, end)
+    data["detail_limit"] = 100
+    data["details_truncated"] = len(data["rows"]) > 100
+    if data["details_truncated"]:
+        data["rows"] = data["rows"][-100:]
+    return data
+
+
 def execute_tool(db, user, name, arguments):
     if name == "search_accounts":
         query = str(arguments.get("query", "")).lower()
@@ -447,6 +468,13 @@ def execute_tool(db, user, name, arguments):
         return aging_report(db, user, as_of, arguments["kind"])
     if name == "cash_forecast":
         return cash_forecast(db, user)
+    if name == "cash_book":
+        return cash_book_result(
+            db,
+            user,
+            date.fromisoformat(arguments["start"]) if arguments.get("start") else None,
+            date.fromisoformat(arguments["end"]) if arguments.get("end") else None,
+        )
     if name == "inventory_status":
         return inventory_snapshot(db, user)
     if name == "reconciliation_status":
@@ -537,6 +565,20 @@ def local_reply(db, user, message):
         return (
             prefix
             + f"Cash and bank balance: ₹{Decimal(data['opening_cash']):,.2f}. Open invoices: ₹{Decimal(data['receivables']):,.2f} receivable and ₹{Decimal(data['payables']):,.2f} payable. The projection is based on invoice due dates and assumes every open amount is paid on time; it is not a prediction of actual cash movement.",
+            data,
+            None,
+        )
+    if any(word in lower for word in ("cash book", "bank book", "cash movement", "bank movement")):
+        today = date.today()
+        data = cash_book_result(db, user, today.replace(day=1), today)
+        detail_note = (
+            f" Showing the latest {data['detail_limit']} entries; totals include the full period."
+            if data["details_truncated"]
+            else ""
+        )
+        return (
+            prefix
+            + f"Cash and bank movements this month to date: ₹{Decimal(data['receipts']):,.2f} received and ₹{Decimal(data['payments']):,.2f} paid. Opening combined balance: ₹{Decimal(data['opening']):,.2f}; closing combined balance: ₹{Decimal(data['closing']):,.2f}. These figures come from posted cash and bank entries.{detail_note}",
             data,
             None,
         )

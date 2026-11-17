@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type CashForecast, type PeriodComparison, type Report } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashForecast, type PeriodComparison, type Report } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -16,12 +16,14 @@ export default function Reports({
   const [data, setData] = useState<Report | null>(null);
   const [aging, setAging] = useState<AgingReport | null>(null);
   const [forecast, setForecast] = useState<CashForecast | null>(null);
+  const [cashBook, setCashBook] = useState<CashBook | null>(null);
   const [comparison, setComparison] = useState<PeriodComparison | null>(null);
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [agingKind, setAgingKind] = useState("sale");
   const [asOf, setAsOf] = useState(today());
   const [agingError, setAgingError] = useState("");
   const [forecastError, setForecastError] = useState("");
+  const [cashBookError, setCashBookError] = useState("");
   const [comparisonError, setComparisonError] = useState("");
   const [error, setError] = useState("");
   const query = new URLSearchParams({
@@ -97,6 +99,22 @@ export default function Reports({
       active = false;
     };
   }, [compareEnabled, end, revision, start, tab]);
+  useEffect(() => {
+    if (tab !== "Cash book") return;
+    let active = true;
+    setCashBook(null);
+    setCashBookError("");
+    api<CashBook>(`/reports/cash-book?${query}`)
+      .then((value) => {
+        if (active) setCashBook(value);
+      })
+      .catch((e) => {
+        if (active) setCashBookError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [query, revision, tab]);
   return (
     <>
       <div className="page-heading">
@@ -107,14 +125,20 @@ export default function Reports({
             A clear view, calculated directly from your posted books.
           </p>
         </div>
-        <a className="secondary" href={`/api/reports/export?${query}`}>
-          <Download size={16} /> Export trial balance
-        </a>
+        {tab === "Cash book" ? (
+          <a className="secondary" href={`/api/reports/cash-book/export?${query}`}>
+            <Download size={16} /> Export cash book
+          </a>
+        ) : (
+          <a className="secondary" href={`/api/reports/export?${query}`}>
+            <Download size={16} /> Export trial balance
+          </a>
+        )}
       </div>
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash forecast"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash forecast"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -469,6 +493,72 @@ export default function Reports({
                         </table>
                         {!forecast.buckets.some((bucket) => bucket.invoices.length) && <p className="muted aging-empty">No open invoices to project.</p>}
                       </div>
+                    </>
+                  )}
+                </>
+              )}
+              {tab === "Cash book" && (
+                <>
+                  <div className="report-title aging-title">
+                    <div>
+                      <h2>Cash & bank book</h2>
+                      <span>
+                        Posted movement across all cash and bank accounts
+                        {start || end
+                          ? ` · ${start ? displayDate(start) : "Beginning"} — ${end ? displayDate(end) : "Latest"}`
+                          : " · All dates"}
+                      </span>
+                    </div>
+                  </div>
+                  <ErrorBox error={cashBookError} />
+                  {cashBookError ? null : !cashBook ? (
+                    <Loading />
+                  ) : (
+                    <>
+                      <div className="mini-metrics aging-metrics">
+                        <div><span>Opening balance</span><strong>{currency(cashBook.opening)}</strong></div>
+                        <div><span>Received</span><strong>{currency(cashBook.receipts)}</strong></div>
+                        <div><span>Paid</span><strong>{currency(cashBook.payments)}</strong></div>
+                        <div><span>Closing balance</span><strong>{currency(cashBook.closing)}</strong></div>
+                      </div>
+                      <div className="form-note">
+                        Internal transfers appear as a payment in one account and a receipt in another. Their combined effect on the closing balance is zero.
+                      </div>
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr><th>Date / Entry</th><th>Cash or bank</th><th>Counterpart</th><th className="right">Received</th><th className="right">Paid</th><th className="right">Account balance</th></tr>
+                          </thead>
+                          <tbody>
+                            {cashBook.rows.map((row, index) => (
+                              <tr key={`${row.account_id}-${row.number}-${index}`}>
+                                <td><strong>{row.description}</strong><small>{displayDate(row.date)} · {row.number}</small></td>
+                                <td>{row.account}</td>
+                                <td>{row.counterpart || "—"}</td>
+                                <td className="right">{currency(row.received)}</td>
+                                <td className="right">{currency(row.paid)}</td>
+                                <td className="right">{currency(Math.abs(Number(row.balance)))} {Number(row.balance) >= 0 ? "Dr" : "Cr"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {!cashBook.rows.length && <p className="muted aging-empty">No cash or bank movements in this range.</p>}
+                      </div>
+                      {cashBook.accounts.length > 1 && (
+                        <section className="report-section cash-account-totals">
+                          <h3>Account balances</h3>
+                          {cashBook.accounts.map((account) => (
+                            <div className="report-row" key={account.id}>
+                              <span>{account.name}</span>
+                              <span>
+                                {currency(Math.abs(Number(account.opening)))} {Number(account.opening) >= 0 ? "Dr" : "Cr"}
+                                <span className="muted small"> → </span>
+                                {currency(Math.abs(Number(account.closing)))} {Number(account.closing) >= 0 ? "Dr" : "Cr"}
+                              </span>
+                            </div>
+                          ))}
+                        </section>
+                      )}
                     </>
                   )}
                 </>

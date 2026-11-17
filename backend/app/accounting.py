@@ -1162,6 +1162,107 @@ def cash_forecast(db, user):
     }
 
 
+def cash_book(db, user, start=None, end=None):
+    if start and end and start > end:
+        fail("Start date must not be after end date.")
+    accounts = list(
+        db.scalars(
+            select(Account)
+            .where(
+                Account.company_id == user.company_id,
+                Account.category.in_(("cash", "bank")),
+            )
+            .order_by(Account.name)
+        )
+    )
+    account_ids = {item.id for item in accounts}
+    account_names = {item.id: item.name for item in accounts}
+    opening_by_account = {item.id: ZERO for item in accounts}
+    if start and account_ids:
+        opening_rows = db.execute(
+            select(Entry.account_id, func.sum(Entry.debit - Entry.credit))
+            .join(Voucher, Voucher.id == Entry.voucher_id)
+            .where(
+                Voucher.company_id == user.company_id,
+                Voucher.date < start,
+                Entry.account_id.in_(account_ids),
+            )
+            .group_by(Entry.account_id)
+        )
+        opening_by_account.update(
+            {account_id: amount for account_id, amount in opening_rows}
+        )
+    query = (
+        select(Entry, Voucher)
+        .join(Voucher, Voucher.id == Entry.voucher_id)
+        .where(
+            Voucher.company_id == user.company_id,
+            Entry.account_id.in_(account_ids) if account_ids else False,
+        )
+    )
+    if start:
+        query = query.where(Voucher.date >= start)
+    if end:
+        query = query.where(Voucher.date <= end)
+    records = db.execute(query.order_by(Voucher.date, Voucher.created_at, Entry.id)).all()
+    counterpart_names = {}
+    voucher_ids = {voucher.id for _, voucher in records}
+    if voucher_ids:
+        counterpart_rows = db.execute(
+            select(Entry.voucher_id, Entry.account_id, Account.name)
+            .join(Account, Account.id == Entry.account_id)
+            .where(
+                Entry.voucher_id.in_(voucher_ids),
+                Account.company_id == user.company_id,
+            )
+        )
+        for voucher_id, account_id, name in counterpart_rows:
+            counterpart_names.setdefault(voucher_id, {})[account_id] = name
+    running = dict(opening_by_account)
+    rows = []
+    receipts = ZERO
+    payments = ZERO
+    for entry, voucher in records:
+        running[entry.account_id] += entry.debit - entry.credit
+        receipts += entry.debit
+        payments += entry.credit
+        names = counterpart_names.get(voucher.id, {})
+        rows.append(
+            {
+                "account_id": entry.account_id,
+                "account": account_names[entry.account_id],
+                "date": str(voucher.date),
+                "number": voucher.number,
+                "description": voucher.description,
+                "counterpart": ", ".join(
+                    sorted(name for key, name in names.items() if key != entry.account_id)
+                ),
+                "received": str(entry.debit),
+                "paid": str(entry.credit),
+                "balance": str(running[entry.account_id]),
+            }
+        )
+    opening = sum(opening_by_account.values(), ZERO)
+    return {
+        "start": str(start) if start else None,
+        "end": str(end) if end else None,
+        "accounts": [
+            {
+                "id": item.id,
+                "name": item.name,
+                "opening": str(opening_by_account[item.id]),
+                "closing": str(running[item.id]),
+            }
+            for item in accounts
+        ],
+        "opening": str(opening),
+        "receipts": str(receipts),
+        "payments": str(payments),
+        "closing": str(opening + receipts - payments),
+        "rows": rows,
+    }
+
+
 def seed_accounts(db, company_id):
     entries = [
         ("Cash", "asset", "cash"),

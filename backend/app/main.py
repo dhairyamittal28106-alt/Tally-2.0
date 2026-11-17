@@ -28,6 +28,7 @@ from .accounting import (
     account,
     audit,
     balances,
+    cash_book,
     cash_forecast,
     compare_periods,
     fail,
@@ -568,6 +569,64 @@ def invoice_aging(
     db=Depends(get_db),
 ):
     return aging_report(db, user, as_of or date.today(), kind)
+
+
+@app.get("/api/reports/cash-book")
+def reports_cash_book(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    return cash_book(db, user, start, end)
+
+
+@app.get("/api/reports/cash-book/export")
+def export_cash_book(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    result = cash_book(db, user, start, end)
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    def safe(value):
+        text_value = str(value)
+        if text_value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+            return "'" + text_value
+        return text_value
+
+    writer.writerow(["Cash and bank book", "Audit"])
+    writer.writerow(["From", safe(start or "Beginning"), "To", safe(end or "Latest")])
+    writer.writerow(["Opening balance", result["opening"]])
+    writer.writerow(["Total received", result["receipts"]])
+    writer.writerow(["Total paid", result["payments"]])
+    writer.writerow(["Closing balance", result["closing"]])
+    writer.writerow(
+        ["Ledger", "Date", "Entry", "Description", "Counterpart", "Received", "Paid", "Running balance"]
+    )
+    for row in result["rows"]:
+        writer.writerow(
+            [
+                safe(row["account"]),
+                safe(row["date"]),
+                safe(row["number"]),
+                safe(row["description"]),
+                safe(row["counterpart"]),
+                row["received"],
+                row["paid"],
+                row["balance"],
+            ]
+        )
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="audit-cash-book.csv"'
+        },
+    )
 
 
 @app.get("/api/reports/cash-forecast")

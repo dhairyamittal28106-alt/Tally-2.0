@@ -210,6 +210,26 @@ export type PeriodComparison = {
     change: string;
   }[];
 };
+export type CashBook = {
+  start: string | null;
+  end: string | null;
+  opening: string;
+  receipts: string;
+  payments: string;
+  closing: string;
+  accounts: { id: string; name: string; opening: string; closing: string }[];
+  rows: {
+    account_id: string;
+    account: string;
+    date: string;
+    number: string;
+    description: string;
+    counterpart: string;
+    received: string;
+    paid: string;
+    balance: string;
+  }[];
+};
 export type Dashboard = {
   month: string;
   income: string;

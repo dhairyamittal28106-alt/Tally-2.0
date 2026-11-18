@@ -76,6 +76,29 @@ export type Invoice = {
     total: string;
   }[];
 };
+export type PurchaseOrder = {
+  id: string;
+  number: string;
+  supplier_id: string;
+  supplier: string;
+  order_date: string;
+  expected_date: string;
+  subtotal: string;
+  tax: string;
+  total: string;
+  status: string;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  items: {
+    description: string;
+    product_id?: string;
+    warehouse_id?: string;
+    quantity: string;
+    rate: string;
+    tax_rate: string;
+    total: string;
+  }[];
+};
 export type StockProduct = {
   id: string;
   sku: string;

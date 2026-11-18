@@ -34,7 +34,7 @@ export default function Assistant({
   mode: string;
   prompt: string;
   onClose: () => void;
-  onChanged: () => void;
+  onChanged: (draft: Draft) => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState(prompt);
@@ -157,7 +157,7 @@ export default function Assistant({
           x.draft?.id === draft.id ? { ...x, draft: updated } : x,
         ),
       );
-      if (operation === "confirm") onChanged();
+      if (operation === "confirm") onChanged(updated);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -347,7 +347,9 @@ function DraftCard({
             <FileUp size={17} />
           )}{" "}
           {draft.status === "posted"
-            ? draft.action === "product_update"
+            ? draft.action === "purchase_order"
+              ? "Purchase order created"
+              : draft.action === "product_update"
               ? "Product details updated"
               : draft.action === "reconciliation"
               ? "Statement transaction matched"
@@ -360,6 +362,8 @@ function DraftCard({
               : "Posted to your books"
             : draft.status === "cancelled"
               ? "Draft cancelled"
+              : draft.action === "purchase_order"
+                ? "Review before creating"
               : draft.action === "product_update"
                 ? "Review before applying"
               : "Review before posting"}
@@ -371,6 +375,7 @@ function DraftCard({
             (draft.action === "reversal" && payload.original_description) ||
               payload.description ||
               payload.party ||
+              payload.supplier ||
               payload.product ||
               payload.statement_description ||
               "Invoice draft",
@@ -378,6 +383,8 @@ function DraftCard({
         </strong>
         {draft.action === "product_update" ? (
           <span className="muted small">Catalog update · review every field before approval</span>
+        ) : draft.action === "purchase_order" ? (
+          <span className="muted small">Order {String(payload.order_date)} · expected {String(payload.expected_date)}</span>
         ) : (
           <span className="muted small">
             {String(payload.date || payload.reversal_date || payload.statement_date)} · {String(payload.kind || draft.action)}
@@ -599,6 +606,8 @@ function DraftCard({
                   ? "Confirm reversal"
                 : draft.action === "product_update"
                   ? "Confirm product update"
+                : draft.action === "purchase_order"
+                  ? "Create purchase order"
                 : draft.action === "settlement"
                   ? payload.kind === "sale"
                     ? "Confirm receipt"

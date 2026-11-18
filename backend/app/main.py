@@ -80,6 +80,13 @@ from .models import (
     Voucher,
     Warehouse,
 )
+from .purchasing import (
+    cancel_purchase_order,
+    create_bill_from_purchase_order,
+    create_purchase_order,
+    list_purchase_orders,
+    purchase_order_view,
+)
 from .reconciliation import (
     import_statement,
     match_transaction,
@@ -102,6 +109,8 @@ from .schemas import (
     MemberUpdate,
     ProductInput,
     ProductUpdateInput,
+    PurchaseOrderBillInput,
+    PurchaseOrderInput,
     ReconciliationMatch,
     RecordStatementInput,
     SettleInput,
@@ -516,6 +525,41 @@ def reverse(
 @app.get("/api/invoices")
 def invoices(user=Depends(current_user), db=Depends(get_db)):
     return invoice_list(db, user)
+
+
+@app.get("/api/purchase-orders")
+def purchase_orders(user=Depends(current_user), db=Depends(get_db)):
+    return list_purchase_orders(db, user)
+
+
+@app.post("/api/purchase-orders")
+def create_purchase_order_route(
+    payload: PurchaseOrderInput, user=Depends(current_user), db=Depends(get_db)
+):
+    order = create_purchase_order(db, user, payload)
+    db.commit()
+    return purchase_order_view(db, user, order)
+
+
+@app.post("/api/purchase-orders/{order_id}/bill")
+def create_purchase_bill_from_order(
+    order_id: str,
+    payload: PurchaseOrderBillInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    bill = create_bill_from_purchase_order(db, user, order_id, payload)
+    db.commit()
+    return {"id": bill.id, "number": bill.number}
+
+
+@app.post("/api/purchase-orders/{order_id}/cancel")
+def cancel_purchase_order_route(
+    order_id: str, user=Depends(current_user), db=Depends(get_db)
+):
+    order = cancel_purchase_order(db, user, order_id)
+    db.commit()
+    return purchase_order_view(db, user, order)
 
 
 @app.get("/api/inventory")

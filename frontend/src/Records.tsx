@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, Search, ArrowUpRight, Printer, Undo2, Download, Pencil } from "lucide-react";
 import {
   api,
   currency,
   displayDate,
   post,
+  requestKey,
   today,
   type Account,
   type Invoice,
+  type PurchaseOrder,
   type Voucher,
 } from "./api";
 import { Empty, ErrorBox, Loading, Modal, Status } from "./ui";
@@ -709,5 +711,153 @@ export function Invoices({
         </Modal>
       )}
     </>
+  );
+}
+
+export function PurchaseOrders({
+  orders,
+  canWrite,
+  onCreate,
+  onChanged,
+}: {
+  orders: PurchaseOrder[];
+  canWrite: boolean;
+  onCreate: () => void;
+  onChanged: () => void;
+}) {
+  const [converting, setConverting] = useState<PurchaseOrder | null>(null);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
+  async function cancel(order: PurchaseOrder) {
+    if (!window.confirm(`Cancel purchase order ${order.number}?`)) return;
+    setError("");
+    setBusyId(order.id);
+    try {
+      await post(`/purchase-orders/${order.id}/cancel`);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusyId("");
+    }
+  }
+  return (
+    <>
+      <section className="panel purchase-orders-panel">
+        <div className="panel-heading">
+          <div>
+            <div className="eyebrow">SUPPLIER COMMITMENTS</div>
+            <h2>Purchase orders</h2>
+            <p className="muted">Orders do not change stock or the ledger until converted to a purchase bill.</p>
+          </div>
+          {canWrite && <button className="secondary" onClick={onCreate}><Plus size={16} /> New purchase order</button>}
+        </div>
+        <ErrorBox error={error} />
+        {orders.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Supplier / order</th>
+                  <th>Expected delivery</th>
+                  <th>Lines</th>
+                  <th>Status</th>
+                  <th className="right">Total</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td>
+                      <strong>{order.supplier}</strong>
+                      <small>{order.number} · ordered {displayDate(order.order_date)}</small>
+                    </td>
+                    <td>{displayDate(order.expected_date)}</td>
+                    <td>{order.items.length}</td>
+                    <td>
+                      <Status value={order.status} />
+                      {order.invoice_number && <small>Bill {order.invoice_number}</small>}
+                    </td>
+                    <td className="right strong">{currency(order.total)}</td>
+                    <td>
+                      {canWrite && order.status === "open" && (
+                        <div className="inventory-actions">
+                          <button className="small-button" onClick={() => setConverting(order)}>Create bill & receive stock</button>
+                          <button className="text-button" disabled={busyId === order.id} onClick={() => cancel(order)}>Cancel</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No purchase orders yet" detail="Create an order for a supplier, then convert it to a bill when the goods arrive." />
+        )}
+      </section>
+      {converting && (
+        <PurchaseOrderBillModal
+          order={converting}
+          onClose={() => setConverting(null)}
+          onSaved={() => {
+            setConverting(null);
+            onChanged();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function PurchaseOrderBillModal({
+  order,
+  onClose,
+  onSaved,
+}: {
+  order: PurchaseOrder;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const request = useRef(requestKey());
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await post(`/purchase-orders/${order.id}/bill`, {
+        ...Object.fromEntries(new FormData(event.currentTarget)),
+        request_key: request.current,
+      });
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Create bill from ${order.number}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <p className="muted">This posts one supplier bill and receives the tracked items into stock. The purchase order itself has not changed stock or the ledger.</p>
+        <label>
+          Bill date
+          <input name="date" type="date" min={order.order_date} defaultValue={today()} required />
+        </label>
+        <label>
+          Due date
+          <input name="due_date" type="date" defaultValue={today()} required />
+        </label>
+        <div className="report-row"><span>{order.supplier} · {order.items.length} lines</span><strong>{currency(order.total)}</strong></div>
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>Back</button>
+          <button className="primary" disabled={busy}>{busy ? "Posting bill…" : "Post bill & receive stock"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

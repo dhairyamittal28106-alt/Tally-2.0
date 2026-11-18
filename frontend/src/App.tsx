@@ -25,13 +25,14 @@ import {
   type Dashboard,
   type Identity,
   type Invoice,
+  type PurchaseOrder,
   type Voucher,
   type Inventory,
 } from "./api";
 import Auth from "./Auth";
 import Overview from "./Overview";
 import Assistant from "./Assistant";
-import { Accounts, Invoices, Vouchers } from "./Records";
+import { Accounts, Invoices, PurchaseOrders, Vouchers } from "./Records";
 import Reports from "./Reports";
 import Settings, { Activity } from "./Settings";
 import {
@@ -66,6 +67,7 @@ export default function App() {
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [inventory, setInventory] = useState<Inventory>({
     products: [],
@@ -96,13 +98,14 @@ export default function App() {
     if (!identity) return;
     setError("");
     try {
-      const [a, v, i, d, me, stock] = await Promise.all([
+      const [a, v, i, d, me, stock, orders] = await Promise.all([
         api<Account[]>("/accounts"),
         api<Voucher[]>("/vouchers"),
         api<Invoice[]>("/invoices"),
         api<Dashboard>("/dashboard"),
         api<Identity>("/me"),
         api<Inventory>("/inventory"),
+        api<PurchaseOrder[]>("/purchase-orders"),
       ]);
       setAccounts(a);
       setVouchers(v);
@@ -110,6 +113,7 @@ export default function App() {
       setDashboard(d);
       setIdentity(me);
       setInventory(stock);
+      setPurchaseOrders(orders);
     } catch (e) {
       setError((e as Error).message);
       if ((e as { status: number }).status === 401) setIdentity(null);
@@ -124,12 +128,12 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
   const changed = () => setRevision((x) => x + 1);
-  const saved = () => {
+  const saved = (message = "Saved to your books.") => {
     setModal("");
     setEditingAccount(null);
     setSettlement(null);
     changed();
-    setToast("Saved to your books.");
+    setToast(message);
   };
   const ask = (text = "") => {
     setPrompt(text);
@@ -345,6 +349,14 @@ export default function App() {
               onChanged={changed}
             />
           )}
+          {page === "Purchases" && (
+            <PurchaseOrders
+              orders={purchaseOrders}
+              canWrite={canWrite}
+              onCreate={() => setModal("purchase-order")}
+              onChanged={changed}
+            />
+          )}
           {page === "Bank reconciliation" && (
             <ReconciliationPage
               accounts={accounts}
@@ -373,9 +385,13 @@ export default function App() {
           mode={identity.assistant_mode}
           prompt={prompt}
           onClose={() => setAssistant(false)}
-          onChanged={() => {
+          onChanged={(draft) => {
             changed();
-            setToast("Approved entry posted to your books.");
+            setToast(
+              draft.action === "purchase_order"
+                ? "Purchase order created. Stock and books are unchanged until bill conversion."
+                : "Approved entry posted to your books.",
+            );
           }}
         />
       )}{" "}
@@ -394,6 +410,16 @@ export default function App() {
           accounts={accounts}
           onClose={() => setModal("")}
           onSaved={saved}
+        />
+      )}{" "}
+      {modal === "purchase-order" && (
+        <InvoiceForm
+          accounts={accounts}
+          inventory={inventory}
+          kind="purchase"
+          purchaseOrderMode
+          onClose={() => setModal("")}
+          onSaved={() => saved("Purchase order saved.")}
         />
       )}{" "}
       {["sale", "purchase"].includes(modal) && (

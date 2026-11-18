@@ -88,6 +88,20 @@ class InvoiceInput(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
 
 
+class PurchaseOrderInput(BaseModel):
+    supplier_id: str
+    order_date: date
+    expected_date: date
+    items: list[ItemInput] = Field(min_length=1, max_length=100)
+    request_key: str = Field(min_length=8, max_length=100)
+
+
+class PurchaseOrderBillInput(BaseModel):
+    date: date
+    due_date: date
+    request_key: str = Field(min_length=8, max_length=100)
+
+
 class SettleInput(BaseModel):
     account_id: str
     amount: Decimal = Field(gt=0, max_digits=16, decimal_places=2)

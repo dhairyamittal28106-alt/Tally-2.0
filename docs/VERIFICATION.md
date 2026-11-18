@@ -12,7 +12,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
 | Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
 | Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0002`, including integrity constraints. |
-| Current migration | Passed | Local development database upgrades are recorded through revision `0012`; revisions `0009` through `0012` add cash-flow mappings, active team-member state, product target stock, and product variant labels. |
+| Current migration | Passed | Local development database is at revision `0013`; revision `0013` adds supplier purchase orders. |
 | Browser sign-in | Passed | Signed into the local fictional demo company. |
 | Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
 | Assistant draft | Passed | Prepared a ₹125 rent payment in explicitly labeled local command mode, then approved it in the UI. |
@@ -27,6 +27,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Inventory reorder suggestions | Passed through API and local assistant | With 3 units at ₹12.50 weighted-average cost, reorder level 5, and target stock 10, the API returned a suggested order of 7 units; the local command estimated a purchase cost of ₹87.50. A target below the reorder level was rejected with HTTP 422. CSV export was not browser-checked. |
 | Assistant product updates | Passed through local command and API | An exact-SKU target-stock request prepared a pending draft and left the product unchanged. Approval changed the target from 4 to 6 while quantity and stock value stayed the same. A second draft was rejected with HTTP 409 after the product changed manually, proving stale drafts cannot overwrite newer edits. |
 | Inventory variants | Passed through API and local assistant | Created two SKUs for the same product name with separate Blue/Medium and Red/Large labels and independent quantities. A sale invoice used the selected variant description and reduced only that SKU's stock. An approved assistant variant-label change preserved quantity and stock value. |
+| Supplier purchase orders | Passed through API and assistant tool path | Creating an order left stock unchanged. Converting it created one bill and one tracked stock receipt; retrying conversion returned the same bill without a second receipt. The assistant prepared and approved an order draft while stock remained unchanged. |
 | Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
 | Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
 | Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |

@@ -316,7 +316,8 @@ export function InvoiceForm({
   onClose,
   onSaved,
   kind,
-}: Props & { kind: string; inventory: Inventory }) {
+  purchaseOrderMode = false,
+}: Props & { kind: string; inventory: Inventory; purchaseOrderMode?: boolean }) {
   const [items, setItems] = useState([
     {
       id: requestKey(),
@@ -331,7 +332,7 @@ export function InvoiceForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const key = useRef(requestKey());
-  const sale = kind === "sale";
+  const sale = kind === "sale" && !purchaseOrderMode;
   const parties = accounts.filter(
     (x) => x.category === (sale ? "customer" : "supplier"),
   );
@@ -359,16 +360,28 @@ export function InvoiceForm({
     setError("");
     setBusy(true);
     try {
-      await post("/invoices", {
-        ...Object.fromEntries(new FormData(event.currentTarget)),
-        kind,
-        request_key: key.current,
-        items: items.map(({ id, ...x }) => ({
-          ...x,
-          product_id: x.product_id || null,
-          warehouse_id: x.warehouse_id || null,
-        })),
-      });
+      const form = Object.fromEntries(new FormData(event.currentTarget));
+      const lines = items.map(({ id, ...x }) => ({
+        ...x,
+        product_id: x.product_id || null,
+        warehouse_id: x.warehouse_id || null,
+      }));
+      if (purchaseOrderMode) {
+        await post("/purchase-orders", {
+          supplier_id: form.party_id,
+          order_date: form.date,
+          expected_date: form.due_date,
+          request_key: key.current,
+          items: lines,
+        });
+      } else {
+        await post("/invoices", {
+          ...form,
+          kind,
+          request_key: key.current,
+          items: lines,
+        });
+      }
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -378,7 +391,7 @@ export function InvoiceForm({
   }
   return (
     <Modal
-      title={sale ? "Create sales invoice" : "Record purchase bill"}
+      title={purchaseOrderMode ? "Create purchase order" : sale ? "Create sales invoice" : "Record purchase bill"}
       onClose={onClose}
       wide
     >
@@ -403,11 +416,11 @@ export function InvoiceForm({
         )}
         <div className="form-grid">
           <label>
-            Invoice date
+            {purchaseOrderMode ? "Order date" : sale ? "Invoice date" : "Bill date"}
             <input type="date" name="date" defaultValue={today()} required />
           </label>
           <label>
-            Due date
+            {purchaseOrderMode ? "Expected delivery" : "Due date"}
             <input
               type="date"
               name="due_date"
@@ -551,15 +564,18 @@ export function InvoiceForm({
           </span>
         </div>
         <p className="form-note">
-          Tax is calculated from the rates you enter. This release does not
-          generate statutory GST filings or track stock valuation.
+          {purchaseOrderMode
+            ? "Saving an order does not post to the books or change stock. Converting it to a purchase bill records the payable and tracked stock together."
+            : "Tax uses the rate entered for each line. This is not a statutory GST invoice or filing."}
         </p>
         <div className="modal-actions">
           <button type="button" className="secondary" onClick={onClose}>
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Posting…" : sale ? "Post invoice" : "Post purchase bill"}
+            {busy
+              ? purchaseOrderMode ? "Saving…" : "Posting…"
+              : purchaseOrderMode ? "Save purchase order" : sale ? "Post invoice" : "Post purchase bill"}
           </button>
         </div>
       </form>

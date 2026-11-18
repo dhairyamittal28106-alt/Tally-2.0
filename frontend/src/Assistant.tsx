@@ -347,7 +347,9 @@ function DraftCard({
             <FileUp size={17} />
           )}{" "}
           {draft.status === "posted"
-            ? draft.action === "reconciliation"
+            ? draft.action === "product_update"
+              ? "Product details updated"
+              : draft.action === "reconciliation"
               ? "Statement transaction matched"
               : draft.action === "statement_entry"
                 ? "Statement transaction recorded and matched"
@@ -358,6 +360,8 @@ function DraftCard({
               : "Posted to your books"
             : draft.status === "cancelled"
               ? "Draft cancelled"
+              : draft.action === "product_update"
+                ? "Review before applying"
               : "Review before posting"}
         </span>
       </div>
@@ -372,9 +376,20 @@ function DraftCard({
               "Invoice draft",
           )}
         </strong>
-        <span className="muted small">
-          {String(payload.date || payload.reversal_date || payload.statement_date)} · {String(payload.kind || draft.action)}
-        </span>
+        {draft.action === "product_update" ? (
+          <span className="muted small">Catalog update · review every field before approval</span>
+        ) : (
+          <span className="muted small">
+            {String(payload.date || payload.reversal_date || payload.statement_date)} · {String(payload.kind || draft.action)}
+          </span>
+        )}
+        {draft.action === "product_update" &&
+          (payload.changes as { field: string; before: string; after: string }[]).map((change) => (
+            <div className="draft-line" key={change.field}>
+              <span>{change.field}</span>
+              <strong>{change.before} → {change.after}</strong>
+            </div>
+          ))}
         {draft.action === "reversal" && (
           <>
             <div className="draft-line">
@@ -582,6 +597,8 @@ function DraftCard({
                   ? "Confirm supplier return"
                 : draft.action === "reversal"
                   ? "Confirm reversal"
+                : draft.action === "product_update"
+                  ? "Confirm product update"
                 : draft.action === "settlement"
                   ? payload.kind === "sale"
                     ? "Confirm receipt"

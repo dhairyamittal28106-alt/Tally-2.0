@@ -180,6 +180,22 @@ class ProductUpdateInput(ProductInput):
     pass
 
 
+class ProductUpdateDraftInput(BaseModel):
+    product_id: str
+    sku: str | None = Field(default=None, min_length=1, max_length=50)
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    unit: str | None = Field(default=None, min_length=1, max_length=20)
+    reorder_level: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=3
+    )
+    target_stock: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=3
+    )
+    selling_price: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=2
+    )
+
+
 class WarehouseInput(BaseModel):
     name: str = Field(min_length=2, max_length=100)
 

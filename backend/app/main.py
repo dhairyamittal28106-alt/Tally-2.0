@@ -58,7 +58,13 @@ from .assistant import (
 from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
 from .database import Base, engine, get_db
 from .inventory import ledger as stock_ledger
-from .inventory import lock_inventory, post_purchase_return, post_sales_return, post_stock, snapshot
+from .inventory import (
+    post_purchase_return,
+    post_sales_return,
+    post_stock,
+    snapshot,
+    update_product_details,
+)
 from .models import (
     Account,
     Audit,
@@ -68,7 +74,6 @@ from .models import (
     Entry,
     LoginSession,
     Product,
-    StockMovement,
     Usage,
     User,
     Voucher,
@@ -559,66 +564,7 @@ def update_product(
     user=Depends(current_user),
     db=Depends(get_db),
 ):
-    write_access(user)
-    lock_inventory(db, user)
-    item = db.scalar(
-        select(Product).where(
-            Product.id == product_id,
-            Product.company_id == user.company_id,
-        )
-    )
-    if not item:
-        fail("Product not found in this company.", 404)
-    sku = payload.sku.strip().upper()
-    name = payload.name.strip()
-    unit = payload.unit.strip()
-    if not sku or not name or not unit:
-        fail("SKU, product name, and unit are required.")
-    target_stock = (
-        payload.target_stock
-        if payload.target_stock is not None
-        else payload.reorder_level
-    )
-    if target_stock < payload.reorder_level:
-        fail("Target stock must be at least the reorder level.")
-    duplicate = db.scalar(
-        select(Product).where(
-            Product.company_id == user.company_id,
-            func.lower(Product.sku) == sku.lower(),
-            Product.id != item.id,
-        )
-    )
-    if duplicate:
-        fail("A product with this SKU already exists.", 409)
-    has_history = db.scalar(
-        select(StockMovement.id)
-        .where(
-            StockMovement.company_id == user.company_id,
-            StockMovement.product_id == item.id,
-        )
-        .limit(1)
-    )
-    if has_history and unit != item.unit:
-        fail("A product unit cannot change after stock movements have been recorded.")
-    changes = []
-    for label, current, updated in (
-        ("SKU", item.sku, sku),
-        ("name", item.name, name),
-        ("unit", item.unit, unit),
-        ("reorder level", item.reorder_level, payload.reorder_level),
-        ("target stock", item.target_stock, target_stock),
-        ("selling price", item.selling_price, payload.selling_price),
-    ):
-        if current != updated:
-            changes.append(f"{label}: {current} → {updated}")
-    item.sku = sku
-    item.name = name
-    item.unit = unit
-    item.reorder_level = payload.reorder_level
-    item.target_stock = target_stock
-    item.selling_price = payload.selling_price
-    if changes:
-        audit(db, user, "Product updated", f"{sku} · {' · '.join(changes)}")
+    item, _ = update_product_details(db, user, product_id, payload)
     db.commit()
     return {"id": item.id}
 

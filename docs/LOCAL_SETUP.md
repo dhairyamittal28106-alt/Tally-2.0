@@ -66,7 +66,7 @@ AI_TOKEN_LIMIT=1000000
 
 Restart the backend after changing them. Use a model identifier available to your provider account. No API key is committed, and no cloud model is selected or billed automatically.
 
-The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts and vouchers, read financial reports and same-length period comparisons, cash and bank movements, invoice-based cash forecasts, mapped cash-flow statements, outstanding invoices, receivable/payable aging, inventory, and bank reconciliation suggestions, and prepare voucher, voucher-reversal, tracked customer-return, tracked supplier-return, invoice, multi-invoice settlement, stock-movement, reconciliation-match, or statement-entry drafts. Reversals and returns are revalidated when confirmed; invoice postings, stock movements, and invoice adjustment notes use dedicated correction workflows. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
+The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts and vouchers, read financial reports and same-length period comparisons, cash and bank movements, invoice-based cash forecasts, mapped cash-flow statements, outstanding invoices, receivable/payable aging, inventory and reorder suggestions, and bank reconciliation suggestions. It can prepare voucher, voucher-reversal, product-update, tracked customer-return, tracked supplier-return, invoice, multi-invoice settlement, stock-movement, reconciliation-match, or statement-entry drafts. Reversals, product updates, and returns are revalidated when confirmed; invoice postings, stock movements, and invoice adjustment notes use dedicated correction workflows. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
 
 Without an API key and model, the app explicitly displays **Local commands · no AI key**. Supported deterministic commands include:
 
@@ -78,6 +78,7 @@ Without an API key and model, the app explicitly displays **Local commands · no
 - `Compare this month` or `Why did profit fall this month?`
 - `Show inventory` or `How much stock do we have?`
 - `Show reorder suggestions` or `What should I restock?`
+- `Set target stock for SKU-123 to 25`
 - `Record 12000 Rent from HDFC Bank today`
 - `Reverse voucher V-123 on 2026-11-18`
 

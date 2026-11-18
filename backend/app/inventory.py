@@ -26,6 +26,7 @@ from .models import (
 from .schemas import (
     InvoiceAdjustmentInput,
     LineInput,
+    ProductUpdateInput,
     SalesReturnInput,
     StockInput,
     VoucherInput,
@@ -48,6 +49,110 @@ def product(db, user, product_id):
     if not record:
         fail("Product not found in this company.", 404)
     return record
+
+
+def product_fields(item):
+    return {
+        "sku": item.sku,
+        "name": item.name,
+        "unit": item.unit,
+        "reorder_level": str(item.reorder_level),
+        "target_stock": str(item.target_stock),
+        "selling_price": str(item.selling_price),
+    }
+
+
+def preview_product_update(db, user, product_id, payload):
+    write_access(user)
+    lock_inventory(db, user)
+    item = product(db, user, product_id)
+    current = product_fields(item)
+    sku = payload.sku.strip().upper()
+    name = payload.name.strip()
+    unit = payload.unit.strip()
+    if not sku or not name or not unit:
+        fail("SKU, product name, and unit are required.")
+    target_stock = (
+        payload.target_stock
+        if payload.target_stock is not None
+        else payload.reorder_level
+    )
+    if target_stock < payload.reorder_level:
+        fail("Target stock must be at least the reorder level.")
+    duplicate = db.scalar(
+        select(Product).where(
+            Product.company_id == user.company_id,
+            func.lower(Product.sku) == sku.lower(),
+            Product.id != item.id,
+        )
+    )
+    if duplicate:
+        fail("A product with this SKU already exists.", 409)
+    changes = []
+    updated = {
+        "sku": sku,
+        "name": name,
+        "unit": unit,
+        "reorder_level": str(payload.reorder_level),
+        "target_stock": str(target_stock),
+        "selling_price": str(payload.selling_price),
+    }
+    labels = {
+        "sku": "SKU",
+        "name": "name",
+        "unit": "unit",
+        "reorder_level": "reorder level",
+        "target_stock": "target stock",
+        "selling_price": "selling price",
+    }
+    for key, value in updated.items():
+        if current[key] != value:
+            changes.append(
+                {"field": labels[key], "before": current[key], "after": value}
+            )
+    if unit != item.unit:
+        has_history = db.scalar(
+            select(StockMovement.id)
+            .where(
+                StockMovement.company_id == user.company_id,
+                StockMovement.product_id == item.id,
+            )
+            .limit(1)
+        )
+        if has_history:
+            fail("A product unit cannot change after stock movements have been recorded.")
+    return item, current, updated, changes, target_stock
+
+
+def update_product_details(db, user, product_id, payload, expected=None):
+    item, current, updated, changes, target_stock = preview_product_update(
+        db, user, product_id, payload
+    )
+    if expected and any(current[key] != expected.get(key) for key in current):
+        fail(
+            "This product changed after the draft was prepared. Review its latest details and try again.",
+            409,
+        )
+    if not changes:
+        return item, changes
+    sku = updated["sku"]
+    item.sku = sku
+    item.name = updated["name"]
+    item.unit = updated["unit"]
+    item.reorder_level = Decimal(updated["reorder_level"])
+    item.target_stock = target_stock
+    item.selling_price = Decimal(updated["selling_price"])
+    audit(
+        db,
+        user,
+        "Product updated",
+        f"{sku} · "
+        + " · ".join(
+            f"{change['field']}: {change['before']} → {change['after']}"
+            for change in changes
+        ),
+    )
+    return item, changes
 
 
 def warehouse(db, user, warehouse_id):

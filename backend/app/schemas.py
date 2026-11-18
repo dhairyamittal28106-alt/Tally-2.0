@@ -151,6 +151,11 @@ class LockInput(BaseModel):
     locked_through: date | None
 
 
+class CompanySettingsInput(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    financial_year_start: date
+
+
 class ProductInput(BaseModel):
     sku: str = Field(min_length=1, max_length=50)
     name: str = Field(min_length=2, max_length=160)

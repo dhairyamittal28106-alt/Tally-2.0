@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck, Sparkles, Users } from "lucide-react";
-import { api, post, type Identity } from "./api";
+import { api, post, today, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
 type SettingsData = Identity & {
@@ -24,8 +24,15 @@ export default function Settings({
   const [lockDate, setLockDate] = useState(
     identity.company.locked_through || "",
   );
+  const [companyName, setCompanyName] = useState(identity.company.name);
+  const [financialYearStart, setFinancialYearStart] = useState(
+    identity.company.financial_year_start,
+  );
   async function load() {
-    setData(await api<SettingsData>("/settings"));
+    const value = await api<SettingsData>("/settings");
+    setData(value);
+    setCompanyName(value.company.name);
+    setFinancialYearStart(value.company.financial_year_start);
   }
   useEffect(() => {
     load().catch((e) => setError(e.message));
@@ -62,6 +69,25 @@ export default function Settings({
       setBusy(false);
     }
   }
+  async function saveCompany(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await post("/settings/company", {
+        name: companyName,
+        financial_year_start: financialYearStart,
+      });
+      await load();
+      onChanged();
+      setSuccess("Company settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <div className="page-heading">
@@ -87,18 +113,46 @@ export default function Settings({
             <h2>
               <ShieldCheck size={19} /> Company & accounting
             </h2>
-            <dl>
-              <dt>Company</dt>
-              <dd>{data.company.name}</dd>
-              <dt>Financial year begins</dt>
-              <dd>{data.company.financial_year_start}</dd>
-              <dt>Currency</dt>
-              <dd>INR · Indian rupee</dd>
-              <dt>Workspace</dt>
-              <dd>
-                {data.company.demo ? "Demo data enabled" : "Business records"}
-              </dd>
-            </dl>
+            {identity.user.role === "owner" ? (
+              <form onSubmit={saveCompany}>
+                <label>
+                  Company name
+                  <input
+                    value={companyName}
+                    onChange={(event) => setCompanyName(event.target.value)}
+                    minLength={2}
+                    maxLength={160}
+                    required
+                  />
+                </label>
+                <label>
+                  Financial year begins
+                  <input
+                    type="date"
+                    value={financialYearStart}
+                    max={today()}
+                    onChange={(event) => setFinancialYearStart(event.target.value)}
+                    required
+                  />
+                </label>
+                <p className="form-note">
+                  Entries before this date are rejected. Use the period lock below to protect dates within the active year.
+                </p>
+                <button className="primary" disabled={busy}>Save company settings</button>
+                <p className="small muted">Currency: INR · {data.company.demo ? "Demo workspace" : "Business records"}</p>
+              </form>
+            ) : (
+              <dl>
+                <dt>Company</dt>
+                <dd>{data.company.name}</dd>
+                <dt>Financial year begins</dt>
+                <dd>{data.company.financial_year_start}</dd>
+                <dt>Currency</dt>
+                <dd>INR · Indian rupee</dd>
+                <dt>Workspace</dt>
+                <dd>{data.company.demo ? "Demo data enabled" : "Business records"}</dd>
+              </dl>
+            )}
             {identity.user.role === "owner" && (
               <>
                 <label>

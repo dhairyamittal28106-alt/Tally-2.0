@@ -86,6 +86,7 @@ from .schemas import (
     CashFlowCategoryInput,
     BatchSettleInput,
     ChatInput,
+    CompanySettingsInput,
     InvoiceInput,
     InvoiceAdjustmentInput,
     LockInput,
@@ -1093,6 +1094,33 @@ def period_lock(payload: LockInput, user=Depends(owner), db=Depends(get_db)):
     audit(db, user, "Period lock changed", str(payload.locked_through or "Unlocked"))
     db.commit()
     return {"ok": True}
+
+
+@app.post("/api/settings/company")
+def update_company_settings(
+    payload: CompanySettingsInput,
+    user=Depends(owner),
+    db=Depends(get_db),
+):
+    company = db.get(Company, user.company_id)
+    name = payload.name.strip()
+    if not name:
+        fail("Company name is required.")
+    if payload.financial_year_start > date.today():
+        fail("Financial year start cannot be in the future.")
+    changes = []
+    if company.name != name:
+        changes.append(f"name: {company.name} → {name}")
+        company.name = name
+    if company.financial_year_start != payload.financial_year_start:
+        changes.append(
+            f"financial year start: {company.financial_year_start} → {payload.financial_year_start}"
+        )
+        company.financial_year_start = payload.financial_year_start
+    if changes:
+        audit(db, user, "Company settings updated", " · ".join(changes))
+    db.commit()
+    return identity(db, user)
 
 
 @app.get("/api/audit")

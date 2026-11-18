@@ -1,6 +1,6 @@
 # Audit development verification
 
-Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Latest check: 18 November 2026, Asia/Calcutta.
+Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Latest check: 19 November 2026, Asia/Calcutta.
 
 ## Results
 
@@ -12,7 +12,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
 | Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
 | Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0002`, including integrity constraints. |
-| Current migration | Passed | Local development database upgrades are recorded through revision `0010`; revisions `0009` and `0010` add cash-flow mappings and active team-member state. |
+| Current migration | Passed | Local development database upgrades are recorded through revision `0011`; revisions `0009` through `0011` add cash-flow mappings, active team-member state, and product target stock. |
 | Browser sign-in | Passed | Signed into the local fictional demo company. |
 | Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
 | Assistant draft | Passed | Prepared a ₹125 rent payment in explicitly labeled local command mode, then approved it in the UI. |
@@ -24,6 +24,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Company and financial-year settings | Passed through API | Saved the current company settings and confirmed that a future financial-year start is rejected with HTTP 422. |
 | Team access management | Passed through API | Created a fictional accountant, changed the role to viewer and confirmed account creation was denied with HTTP 403; revocation invalidated the existing session and login with HTTP 401. Restored access and verified sign-in, confirmed owner access cannot be changed (HTTP 422), then left the demo member revoked. |
 | Inventory product editing | Passed through API | Edited the name, selling price, and reorder level after recording three units at ₹12.50 each; quantity and ₹37.50 stock value remained unchanged, while changing the product unit after movement history was rejected with HTTP 422. |
+| Inventory reorder suggestions | Passed through API and local assistant | With 3 units at ₹12.50 weighted-average cost, reorder level 5, and target stock 10, the API returned a suggested order of 7 units; the local command estimated a purchase cost of ₹87.50. A target below the reorder level was rejected with HTTP 422. CSV export was not browser-checked. |
 | Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
 | Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
 | Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |
@@ -44,4 +45,4 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
-The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account and product editing verification, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.
+The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account and product editing verification, reorder suggestion verification products, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.

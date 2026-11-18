@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRightLeft,
   Boxes,
+  Download,
   Plus,
   Search,
   SlidersHorizontal,
@@ -35,6 +36,25 @@ export default function InventoryPage({
   const rows = data.products.filter((x) =>
     `${x.name} ${x.sku}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const reorderRows = data.products.filter((item) => item.low_stock);
+  function downloadReorderList() {
+    const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    const content = [
+      ["SKU", "Product", "Available", "Reorder level", "Target stock", "Suggested order", "Unit", "Estimated cost"].map(quote).join(","),
+      ...reorderRows.map((item) => {
+        const order = Number(item.suggested_order);
+        const unitCost = Number(item.quantity) > 0 ? Number(item.value) / Number(item.quantity) : null;
+        const estimate = unitCost === null ? "" : (unitCost * order).toFixed(2);
+        return [item.sku, item.name, item.quantity, item.reorder_level, item.target_stock, item.suggested_order, item.unit, estimate].map((value) => quote(String(value))).join(",");
+      }),
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([content], { type: "text/csv" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "audit-reorder-suggestions.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
   return (
     <>
       <div className="page-heading">
@@ -140,12 +160,63 @@ export default function InventoryPage({
           </Empty>
         )}
       </section>
+      <section className="panel reorder-panel">
+        <div className="panel-heading">
+          <div>
+            <div className="eyebrow">PURCHASING</div>
+            <h2>Reorder suggestions</h2>
+            <p className="muted">Suggested quantities bring low stock back to each product’s target level.</p>
+          </div>
+          <button className="secondary" onClick={downloadReorderList} disabled={!reorderRows.length}>
+            <Download size={16} /> Export CSV
+          </button>
+        </div>
+        {reorderRows.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Available</th>
+                  <th>Target stock</th>
+                  <th>Suggested order</th>
+                  <th>Estimated cost</th>
+                  {canWrite && <th></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {reorderRows.map((item) => {
+                  const quantity = Number(item.suggested_order);
+                  const averageCost = Number(item.quantity) > 0 ? Number(item.value) / Number(item.quantity) : null;
+                  return (
+                    <tr key={item.id}>
+                      <td><strong>{item.name}</strong><small>{item.sku}</small></td>
+                      <td>{item.quantity} {item.unit}</td>
+                      <td>{item.target_stock} {item.unit}</td>
+                      <td className="strong">
+                        {quantity > 0 ? `${item.suggested_order} ${item.unit}` : <span className="muted">Set target stock</span>}
+                      </td>
+                      <td>{averageCost === null || quantity <= 0 ? "—" : currency(averageCost * quantity)}</td>
+                      {canWrite && <td><button className="table-link" onClick={() => { setEditingProduct(item); setModal("edit-product"); }}>Configure</button></td>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="muted">No products are at or below their reorder level.</p>
+        )}
+      </section>
       {modal && (
         <InventoryModal
           mode={modal}
           data={data}
           product={editingProduct}
-          onClose={() => setModal("")}
+          onClose={() => {
+            setModal("");
+            setEditingProduct(null);
+          }}
           onSaved={() => {
             setModal("");
             setEditingProduct(null);
@@ -351,6 +422,16 @@ function InventoryModal({
                   min="0"
                   step="0.001"
                   defaultValue={product?.reorder_level || "0"}
+                />
+              </label>
+              <label>
+                Target stock
+                <input
+                  name="target_stock"
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  defaultValue={product?.target_stock || product?.reorder_level || "0"}
                 />
               </label>
             </div>

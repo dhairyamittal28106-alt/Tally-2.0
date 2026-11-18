@@ -215,6 +215,7 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(160))
     unit: Mapped[str] = mapped_column(String(20), default="pcs")
     reorder_level: Mapped[Decimal] = mapped_column(Numeric(16, 3), default=0)
+    target_stock: Mapped[Decimal] = mapped_column(Numeric(16, 3), default=0)
     selling_price: Mapped[Decimal] = mapped_column(Numeric(16, 2), default=0)
 
 

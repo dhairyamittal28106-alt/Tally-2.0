@@ -83,10 +83,12 @@ export type StockProduct = {
   unit: string;
   selling_price: string;
   reorder_level: string;
+  target_stock: string;
   unit_locked: boolean;
   quantity: string;
   value: string;
   low_stock: boolean;
+  suggested_order: string;
   positions: {
     warehouse_id: string;
     quantity: string;

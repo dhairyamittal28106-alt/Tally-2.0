@@ -168,6 +168,9 @@ class ProductInput(BaseModel):
     reorder_level: Decimal = Field(
         default=Decimal(0), ge=0, max_digits=12, decimal_places=3
     )
+    target_stock: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=3
+    )
     selling_price: Decimal = Field(
         default=Decimal(0), ge=0, max_digits=12, decimal_places=2
     )

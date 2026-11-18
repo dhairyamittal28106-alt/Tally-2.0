@@ -806,10 +806,12 @@ def snapshot(db, user):
                 "unit": item.unit,
                 "selling_price": str(item.selling_price),
                 "reorder_level": str(item.reorder_level),
+                "target_stock": str(item.target_stock),
                 "unit_locked": item.id in products_with_history,
                 "quantity": str(quantity),
                 "value": str(value),
                 "low_stock": quantity <= item.reorder_level,
+                "suggested_order": str(max(item.target_stock - quantity, 0)),
                 "positions": [
                     {
                         "warehouse_id": x.warehouse_id,

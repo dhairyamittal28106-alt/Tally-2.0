@@ -699,7 +699,7 @@ TOOLS = [
     },
     {
         "name": "inventory_status",
-        "description": "Read current product quantities, warehouse positions, weighted average costs, inventory value, and low-stock alerts.",
+        "description": "Read current product quantities, warehouse positions, weighted-average costs, inventory value, low-stock alerts, configured target stock, and suggested reorder quantities.",
         "input_schema": {"type": "object", "properties": {}},
     },
     {
@@ -958,13 +958,45 @@ def local_reply(db, user, message):
             data,
             None,
         )
-    if any(word in lower for word in ("inventory", "stock", "warehouse", "product")):
+    reorder_request = any(
+        phrase in lower
+        for phrase in ("reorder", "restock", "low stock", "running low")
+    )
+    if reorder_request or any(
+        word in lower for word in ("inventory", "stock", "warehouse", "product")
+    ):
         data = inventory_snapshot(db, user)
         products = [
             x
             for x in data["products"]
             if x["name"].lower() in lower or x["sku"].lower() in lower
         ]
+        if reorder_request:
+            products = [x for x in data["products"] if x["low_stock"]]
+            lines = []
+            for item in products[:30]:
+                suggested = Decimal(item["suggested_order"])
+                if suggested <= 0:
+                    lines.append(
+                        f"{item['sku']} · {item['name']}: {item['quantity']} {item['unit']} available; set a target stock above available quantity to calculate an order."
+                    )
+                    continue
+                average_cost = (
+                    Decimal(item["value"]) / Decimal(item["quantity"])
+                    if Decimal(item["quantity"]) > 0
+                    else None
+                )
+                estimate = (
+                    f" · estimated cost ₹{average_cost * suggested:,.2f}"
+                    if average_cost is not None
+                    else " · cost estimate unavailable because there is no stock history"
+                )
+                lines.append(
+                    f"{item['sku']} · {item['name']}: order {suggested} {item['unit']} to reach target {item['target_stock']} {item['unit']}{estimate}"
+                )
+            text = "\n".join(lines) if lines else "No products are at or below their reorder level."
+            text += "\n\nCost estimates use current weighted-average cost and are not supplier quotes."
+            return prefix + text, data, None
         products = products or data["products"]
         lines = [
             f"{x['sku']} · {x['name']}: {x['quantity']} {x['unit']} · value ₹{Decimal(x['value']):,.2f}"

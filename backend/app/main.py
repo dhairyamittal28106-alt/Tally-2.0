@@ -523,6 +523,13 @@ def create_product(
 ):
     write_access(user)
     sku = payload.sku.strip().upper()
+    target_stock = (
+        payload.target_stock
+        if payload.target_stock is not None
+        else payload.reorder_level
+    )
+    if target_stock < payload.reorder_level:
+        fail("Target stock must be at least the reorder level.")
     if db.scalar(
         select(Product).where(
             Product.company_id == user.company_id,
@@ -536,6 +543,7 @@ def create_product(
         name=payload.name.strip(),
         unit=payload.unit.strip(),
         reorder_level=payload.reorder_level,
+        target_stock=target_stock,
         selling_price=payload.selling_price,
     )
     db.add(item)
@@ -566,6 +574,13 @@ def update_product(
     unit = payload.unit.strip()
     if not sku or not name or not unit:
         fail("SKU, product name, and unit are required.")
+    target_stock = (
+        payload.target_stock
+        if payload.target_stock is not None
+        else payload.reorder_level
+    )
+    if target_stock < payload.reorder_level:
+        fail("Target stock must be at least the reorder level.")
     duplicate = db.scalar(
         select(Product).where(
             Product.company_id == user.company_id,
@@ -591,6 +606,7 @@ def update_product(
         ("name", item.name, name),
         ("unit", item.unit, unit),
         ("reorder level", item.reorder_level, payload.reorder_level),
+        ("target stock", item.target_stock, target_stock),
         ("selling price", item.selling_price, payload.selling_price),
     ):
         if current != updated:
@@ -599,6 +615,7 @@ def update_product(
     item.name = name
     item.unit = unit
     item.reorder_level = payload.reorder_level
+    item.target_stock = target_stock
     item.selling_price = payload.selling_price
     if changes:
         audit(db, user, "Product updated", f"{sku} · {' · '.join(changes)}")

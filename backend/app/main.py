@@ -82,6 +82,7 @@ from .reconciliation import (
 )
 from .schemas import (
     AccountInput,
+    AccountUpdate,
     CashFlowCategoryInput,
     BatchSettleInput,
     ChatInput,
@@ -281,6 +282,82 @@ def create_account(
     entry = Account(company_id=user.company_id, **values)
     db.add(entry)
     audit(db, user, "Account created", entry.name)
+    db.commit()
+    return {"id": entry.id}
+
+
+@app.post("/api/accounts/{account_id}")
+def update_account(
+    account_id: str,
+    payload: AccountUpdate,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    write_access(user)
+    entry = account(db, user, account_id)
+    values = payload.model_dump()
+    next_name = payload.name.strip()
+    if not next_name:
+        fail("Account name is required.")
+    duplicate = db.scalar(
+        select(Account).where(
+            Account.company_id == user.company_id,
+            func.lower(Account.name) == next_name.lower(),
+            Account.id != entry.id,
+        )
+    )
+    if duplicate:
+        fail("An account with that name already exists.", 409)
+    reserved_names = {
+        "capital",
+        "cost of goods sold",
+        "input tax",
+        "inventory control",
+        "output tax",
+        "purchase returns",
+        "purchases",
+        "sales",
+        "sales returns",
+        "stock adjustment gains",
+        "stock adjustment losses",
+    }
+    if entry.name.strip().lower() in reserved_names and next_name.lower() != entry.name.strip().lower():
+        fail("This account name is reserved for an accounting workflow and cannot be changed.")
+    structure_changed = payload.kind != entry.kind or payload.category != entry.category
+    if entry.category == "inventory_control" and structure_changed:
+        fail("Inventory Control is reserved for tracked inventory accounting.")
+    if payload.category == "inventory_control" and entry.category != "inventory_control":
+        fail("Inventory Control is reserved for tracked inventory accounting.")
+    if structure_changed:
+        has_entries = db.scalar(
+            select(Entry.id)
+            .join(Voucher, Voucher.id == Entry.voucher_id)
+            .where(
+                Entry.account_id == entry.id,
+                Voucher.company_id == user.company_id,
+            )
+            .limit(1)
+        )
+        if has_entries:
+            fail("An account's type and category cannot change after it has posted entries.")
+    expected = {
+        "bank": "asset",
+        "cash": "asset",
+        "customer": "asset",
+        "supplier": "liability",
+        "capital": "equity",
+        "inventory_control": "asset",
+    }
+    if payload.category in expected and payload.kind != expected[payload.category]:
+        fail(f"{payload.category.replace('_', ' ').title()} accounts must have type {expected[payload.category]}.")
+    if payload.category in ("cash", "bank") and payload.cash_flow_category:
+        fail("Cash and bank accounts are included automatically in the cash-flow reconciliation.")
+    entry.name = next_name
+    entry.kind = payload.kind
+    entry.category = payload.category
+    entry.cash_flow_category = payload.cash_flow_category
+    entry.email = payload.email
+    audit(db, user, "Account updated", f"{entry.name} · {entry.kind} · {entry.category}")
     db.commit()
     return {"id": entry.id}
 

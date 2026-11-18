@@ -63,6 +63,7 @@ export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [page, setPage] = useState("Overview");
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -125,6 +126,7 @@ export default function App() {
   const changed = () => setRevision((x) => x + 1);
   const saved = () => {
     setModal("");
+    setEditingAccount(null);
     setSettlement(null);
     changed();
     setToast("Saved to your books.");
@@ -305,7 +307,14 @@ export default function App() {
             <Accounts
               accounts={accounts}
               canWrite={canWrite}
-              onCreate={() => setModal("account")}
+              onCreate={() => {
+                setEditingAccount(null);
+                setModal("account");
+              }}
+              onEdit={(account) => {
+                setEditingAccount(account);
+                setModal("account");
+              }}
             />
           )}{" "}
           {page === "Vouchers" && (
@@ -371,7 +380,14 @@ export default function App() {
         />
       )}{" "}
       {modal === "account" && (
-        <AccountForm onClose={() => setModal("")} onSaved={saved} />
+        <AccountForm
+          account={editingAccount}
+          onClose={() => {
+            setModal("");
+            setEditingAccount(null);
+          }}
+          onSaved={saved}
+        />
       )}{" "}
       {modal === "voucher" && (
         <VoucherForm

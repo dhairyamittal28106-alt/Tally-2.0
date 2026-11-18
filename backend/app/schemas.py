@@ -34,6 +34,23 @@ class CashFlowCategoryInput(BaseModel):
     category: Literal["operating", "investing", "financing"] | None
 
 
+class AccountUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    kind: Literal["asset", "liability", "equity", "income", "expense"]
+    category: Literal[
+        "general",
+        "bank",
+        "cash",
+        "customer",
+        "supplier",
+        "tax",
+        "capital",
+        "inventory_control",
+    ]
+    cash_flow_category: Literal["operating", "investing", "financing"] | None = None
+    email: str = Field(default="", max_length=200)
+
+
 class LineInput(BaseModel):
     account_id: str
     debit: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)

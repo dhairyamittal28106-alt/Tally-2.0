@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Search, ArrowUpRight, Printer, Undo2, Download } from "lucide-react";
+import { Plus, Search, ArrowUpRight, Printer, Undo2, Download, Pencil } from "lucide-react";
 import {
   api,
   currency,
@@ -16,10 +16,12 @@ export function Accounts({
   accounts,
   canWrite,
   onCreate,
+  onEdit,
 }: {
   accounts: Account[];
   canWrite: boolean;
   onCreate: () => void;
+  onEdit: (account: Account) => void;
 }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Account | null>(null);
@@ -98,6 +100,15 @@ export function Accounts({
                     >
                       <ArrowUpRight size={17} />
                     </button>
+                    {canWrite && (
+                      <button
+                        className="icon-button"
+                        aria-label={`Edit ${acc.name}`}
+                        onClick={() => onEdit(acc)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

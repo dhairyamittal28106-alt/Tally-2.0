@@ -13,23 +13,30 @@ import { ErrorBox, Modal } from "./ui";
 
 type Props = { accounts: Account[]; onClose: () => void; onSaved: () => void };
 
-export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
+export function AccountForm({
+  onClose,
+  onSaved,
+  account,
+}: Omit<Props, "accounts"> & { account?: Account | null }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [category, setCategory] = useState("general");
-  const [kind, setKind] = useState("asset");
-  const [cashFlowCategory, setCashFlowCategory] = useState("");
+  const [category, setCategory] = useState(account?.category || "general");
+  const [kind, setKind] = useState(account?.kind || "asset");
+  const [cashFlowCategory, setCashFlowCategory] = useState(account?.cash_flow_category || "");
+  const hasActivity = Boolean(account && (Number(account.debit) || Number(account.credit)));
+  const canChangeStructure = !hasActivity && account?.category !== "inventory_control";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      await post("/accounts", {
+      const values = {
         ...Object.fromEntries(new FormData(event.currentTarget)),
         kind,
         category,
         cash_flow_category: cashFlowCategory || null,
-      });
+      };
+      await post(account ? `/accounts/${account.id}` : "/accounts", values);
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -38,7 +45,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
     }
   }
   return (
-    <Modal title="Create an account" onClose={onClose}>
+    <Modal title={account ? "Edit account" : "Create an account"} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <label>
@@ -48,6 +55,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
             minLength={2}
             maxLength={160}
             required
+            defaultValue={account?.name || ""}
             placeholder="e.g. Mehta Traders"
           />
         </label>
@@ -56,6 +64,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
             Category
             <select
               value={category}
+              disabled={!canChangeStructure}
               onChange={(e) => {
                 setCategory(e.target.value);
                 if (e.target.value === "cash" || e.target.value === "bank") {
@@ -82,6 +91,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
                 "supplier",
                 "tax",
                 "capital",
+                ...(account?.category === "inventory_control" ? ["inventory_control"] : []),
               ].map((x) => (
                 <option key={x}>{x}</option>
               ))}
@@ -89,7 +99,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
           </label>
           <label>
             Account type
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <select value={kind} disabled={!canChangeStructure} onChange={(e) => setKind(e.target.value)}>
               {["asset", "liability", "equity", "income", "expense"].map(
                 (x) => (
                   <option key={x}>{x}</option>
@@ -111,8 +121,13 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
         )}
         <label>
           Email (optional)
-          <input name="email" type="email" />
+          <input name="email" type="email" defaultValue={account?.email || ""} />
         </label>
+        {account && hasActivity && (
+          <p className="form-note">
+            This account has posted entries. Its type and category are locked to preserve the existing ledger history.
+          </p>
+        )}
         <p className="form-note">
           Opening balances are recorded separately using a balanced opening
           voucher.
@@ -122,7 +137,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving…" : "Create account"}
+            {busy ? "Saving…" : account ? "Save changes" : "Create account"}
           </button>
         </div>
       </form>

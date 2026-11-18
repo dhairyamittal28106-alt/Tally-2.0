@@ -119,6 +119,7 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 - Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.
 - Cash and bank book reports exact posted receipts, payments, counterpart accounts, and running balances.
 - Cash-flow statement groups cash and bank voucher movements using user-managed counterpart account mappings, shows unmapped balances, and reconciles to cash and bank closing balances. It is a ledger-based management report and does not assert statutory cash-flow compliance.
+- Accounts can be renamed and their contact or cash-flow mapping updated. Type and accounting category are locked after the account has posted ledger entries; reserved accounting-system accounts keep their workflow names and Inventory Control cannot be reclassified.
 - Date handling currently follows the backend's local date. Production deployments should configure the business timezone consistently.
 - Each login belongs to one company; creating a separate company uses a separate owner account. In-session company switching is not implemented.
 - Role enforcement and sessions work, but self-service password reset, MFA, invitation email, and account recovery are not implemented.

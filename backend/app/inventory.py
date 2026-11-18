@@ -786,6 +786,13 @@ def snapshot(db, user):
             .where(Product.company_id == user.company_id)
         )
     )
+    products_with_history = set(
+        db.scalars(
+            select(StockMovement.product_id)
+            .where(StockMovement.company_id == user.company_id)
+            .distinct()
+        )
+    )
     records = []
     for item in products:
         rows = [x for x in positions if x.product_id == item.id]
@@ -799,6 +806,7 @@ def snapshot(db, user):
                 "unit": item.unit,
                 "selling_price": str(item.selling_price),
                 "reorder_level": str(item.reorder_level),
+                "unit_locked": item.id in products_with_history,
                 "quantity": str(quantity),
                 "value": str(value),
                 "low_stock": quantity <= item.reorder_level,

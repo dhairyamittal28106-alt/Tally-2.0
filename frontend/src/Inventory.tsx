@@ -30,6 +30,7 @@ export default function InventoryPage({
 }) {
   const [modal, setModal] = useState("");
   const [selected, setSelected] = useState<StockProduct | null>(null);
+  const [editingProduct, setEditingProduct] = useState<StockProduct | null>(null);
   const [search, setSearch] = useState("");
   const rows = data.products.filter((x) =>
     `${x.name} ${x.sku}`.toLowerCase().includes(search.toLowerCase()),
@@ -143,9 +144,11 @@ export default function InventoryPage({
         <InventoryModal
           mode={modal}
           data={data}
+          product={editingProduct}
           onClose={() => setModal("")}
           onSaved={() => {
             setModal("");
+            setEditingProduct(null);
             onChanged();
           }}
         />
@@ -154,7 +157,13 @@ export default function InventoryPage({
         <ProductDetails
           item={selected}
           data={data}
+          canWrite={canWrite}
           onClose={() => setSelected(null)}
+          onEdit={() => {
+            setEditingProduct(selected);
+            setSelected(null);
+            setModal("edit-product");
+          }}
           onMovement={() => {
             setSelected(null);
             setModal("movement");
@@ -168,12 +177,16 @@ export default function InventoryPage({
 function ProductDetails({
   item,
   data,
+  canWrite,
   onClose,
+  onEdit,
   onMovement,
 }: {
   item: StockProduct;
   data: Inventory;
+  canWrite: boolean;
   onClose: () => void;
+  onEdit: () => void;
   onMovement: () => void;
 }) {
   const [entries, setEntries] = useState<StockLedgerEntry[]>([]);
@@ -242,9 +255,14 @@ function ProductDetails({
       ) : null}
       <div className="modal-actions">
         <button className="secondary" onClick={onClose}>Close</button>
-        <button className="primary" onClick={onMovement}>
-          <ArrowRightLeft size={16} /> Record movement
-        </button>
+        {canWrite && (
+          <>
+            <button className="secondary" onClick={onEdit}>Edit product</button>
+            <button className="primary" onClick={onMovement}>
+              <ArrowRightLeft size={16} /> Record movement
+            </button>
+          </>
+        )}
       </div>
     </Modal>
   );
@@ -253,17 +271,20 @@ function ProductDetails({
 function InventoryModal({
   mode,
   data,
+  product,
   onClose,
   onSaved,
 }: {
   mode: string;
   data: Inventory;
+  product?: StockProduct | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState(mode === "movement" ? "opening" : "opening");
+  const isProduct = mode === "product" || mode === "edit-product";
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -271,6 +292,11 @@ function InventoryModal({
     const f = Object.fromEntries(new FormData(e.currentTarget));
     try {
       if (mode === "product") await post("/inventory/products", f);
+      else if (mode === "edit-product" && product)
+        await post(`/inventory/products/${product.id}`, {
+          ...f,
+          unit: product.unit_locked ? product.unit : f.unit,
+        });
       else if (mode === "warehouse") await post("/inventory/warehouses", f);
       else
         await post("/inventory/movements", {
@@ -288,8 +314,8 @@ function InventoryModal({
     }
   }
   const title =
-    mode === "product"
-      ? "Create product"
+    isProduct
+      ? mode === "edit-product" ? "Edit product" : "Create product"
       : mode === "warehouse"
         ? "Create warehouse"
         : "Record stock movement";
@@ -297,20 +323,25 @@ function InventoryModal({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        {mode === "product" ? (
+        {isProduct ? (
           <>
             <label>
               SKU
-              <input name="sku" required maxLength={50} />
+              <input name="sku" required maxLength={50} defaultValue={product?.sku || ""} />
             </label>
             <label>
               Product name
-              <input name="name" required minLength={2} />
+              <input name="name" required minLength={2} defaultValue={product?.name || ""} />
             </label>
             <div className="form-grid">
               <label>
                 Unit
-                <input name="unit" defaultValue="pcs" required />
+                <input
+                  name="unit"
+                  defaultValue={product?.unit || "pcs"}
+                  required
+                  disabled={product?.unit_locked}
+                />
               </label>
               <label>
                 Reorder level
@@ -319,7 +350,7 @@ function InventoryModal({
                   type="number"
                   min="0"
                   step="0.001"
-                  defaultValue="0"
+                  defaultValue={product?.reorder_level || "0"}
                 />
               </label>
             </div>
@@ -330,9 +361,14 @@ function InventoryModal({
                 type="number"
                 min="0"
                 step="0.01"
-                defaultValue="0"
+                defaultValue={product?.selling_price || "0"}
               />
             </label>
+            {product?.unit_locked && (
+              <p className="form-note">
+                Unit is locked because this product has stock movement history.
+              </p>
+            )}
           </>
         ) : mode === "warehouse" ? (
           <label>

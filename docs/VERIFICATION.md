@@ -23,6 +23,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Account editing | Passed through API | Renamed a new ledger account and saved its operating cash-flow mapping; attempted type/category changes on the active Rent account and a rename of the reserved Sales account were rejected with HTTP 422. |
 | Company and financial-year settings | Passed through API | Saved the current company settings and confirmed that a future financial-year start is rejected with HTTP 422. |
 | Team access management | Passed through API | Created a fictional accountant, changed the role to viewer and confirmed account creation was denied with HTTP 403; revocation invalidated the existing session and login with HTTP 401. Restored access and verified sign-in, confirmed owner access cannot be changed (HTTP 422), then left the demo member revoked. |
+| Inventory product editing | Passed through API | Edited the name, selling price, and reorder level after recording three units at ₹12.50 each; quantity and ₹37.50 stock value remained unchanged, while changing the product unit after movement history was rejected with HTTP 422. |
 | Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
 | Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
 | Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |
@@ -43,4 +44,4 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
-The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account-edit verification, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.
+The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account and product editing verification, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.

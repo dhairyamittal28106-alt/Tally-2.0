@@ -6,6 +6,7 @@ from sqlalchemy import func, select, text
 from .accounting import (
     account,
     audit,
+    default_cash_flow_category,
     fail,
     money,
     post_voucher,
@@ -74,7 +75,11 @@ def control_account(db, user, name, kind, category="general"):
             )
         return record
     record = Account(
-        company_id=user.company_id, name=name, kind=kind, category=category
+        company_id=user.company_id,
+        name=name,
+        kind=kind,
+        category=category,
+        cash_flow_category=default_cash_flow_category(kind, category),
     )
     db.add(record)
     db.flush()

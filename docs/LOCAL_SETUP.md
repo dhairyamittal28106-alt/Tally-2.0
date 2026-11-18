@@ -66,7 +66,7 @@ AI_TOKEN_LIMIT=1000000
 
 Restart the backend after changing them. Use a model identifier available to your provider account. No API key is committed, and no cloud model is selected or billed automatically.
 
-The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts and vouchers, read financial reports and same-length period comparisons, cash and bank movements, invoice-based cash forecasts, outstanding invoices, receivable/payable aging, inventory, and bank reconciliation suggestions, and prepare voucher, voucher-reversal, tracked customer-return, tracked supplier-return, invoice, multi-invoice settlement, stock-movement, reconciliation-match, or statement-entry drafts. Reversals and returns are revalidated when confirmed; invoice postings, stock movements, and invoice adjustment notes use dedicated correction workflows. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
+The current provider adapter uses Anthropic's Python SDK. Cloud tools can search accounts and vouchers, read financial reports and same-length period comparisons, cash and bank movements, invoice-based cash forecasts, mapped cash-flow statements, outstanding invoices, receivable/payable aging, inventory, and bank reconciliation suggestions, and prepare voucher, voucher-reversal, tracked customer-return, tracked supplier-return, invoice, multi-invoice settlement, stock-movement, reconciliation-match, or statement-entry drafts. Reversals and returns are revalidated when confirmed; invoice postings, stock movements, and invoice adjustment notes use dedicated correction workflows. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
 
 Without an API key and model, the app explicitly displays **Local commands · no AI key**. Supported deterministic commands include:
 
@@ -117,7 +117,8 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 - Invoice tax uses a single configurable rate per line. This is not a GST-compliant invoice, GST return, or e-invoicing implementation.
 - Vouchers and invoice settlements support traceable reversal. Reversing a single or batch settlement restores each invoice's paid balance and retains both the original and reversal entries. Invoice postings themselves must be corrected with a credit/debit adjustment note.
 - Trial balance shows period debit/credit movements and net movement. Balance sheet uses cumulative balances through the end date.
-- Cash and bank book reports exact posted receipts, payments, counterpart accounts, and running balances. A categorized indirect cash-flow statement is not implemented.
+- Cash and bank book reports exact posted receipts, payments, counterpart accounts, and running balances.
+- Cash-flow statement groups cash and bank voucher movements using user-managed counterpart account mappings, shows unmapped balances, and reconciles to cash and bank closing balances. It is a ledger-based management report and does not assert statutory cash-flow compliance.
 - Date handling currently follows the backend's local date. Production deployments should configure the business timezone consistently.
 - Each login belongs to one company; creating a separate company uses a separate owner account. In-session company switching is not implemented.
 - Role enforcement and sessions work, but self-service password reset, MFA, invitation email, and account recovery are not implemented.

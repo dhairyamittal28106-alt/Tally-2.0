@@ -62,6 +62,7 @@ class Account(Base):
     name: Mapped[str] = mapped_column(String(160))
     kind: Mapped[str] = mapped_column(String(20))
     category: Mapped[str] = mapped_column(String(30), default="general")
+    cash_flow_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
     email: Mapped[str] = mapped_column(String(200), default="")
 
 

@@ -29,8 +29,10 @@ from .accounting import (
     audit,
     balances,
     cash_book,
+    cash_flow_statement,
     cash_forecast,
     compare_periods,
+    default_cash_flow_category,
     fail,
     invoice_list,
     post_invoice,
@@ -80,6 +82,7 @@ from .reconciliation import (
 )
 from .schemas import (
     AccountInput,
+    CashFlowCategoryInput,
     BatchSettleInput,
     ChatInput,
     InvoiceInput,
@@ -258,6 +261,8 @@ def create_account(
         fail(
             f"{payload.category.title()} accounts must have type {expected[payload.category]}."
         )
+    if payload.category in ("cash", "bank") and payload.cash_flow_category:
+        fail("Cash and bank accounts are included automatically in the cash-flow reconciliation.")
     if not payload.name.strip():
         fail("Account name is required.")
     if db.scalar(
@@ -267,14 +272,39 @@ def create_account(
         )
     ):
         fail("An account with that name already exists.", 409)
-    entry = Account(
-        company_id=user.company_id,
-        **{**payload.model_dump(), "name": payload.name.strip()},
-    )
+    values = payload.model_dump()
+    if "cash_flow_category" not in payload.model_fields_set:
+        values["cash_flow_category"] = default_cash_flow_category(
+            payload.kind, payload.category
+        )
+    values["name"] = payload.name.strip()
+    entry = Account(company_id=user.company_id, **values)
     db.add(entry)
     audit(db, user, "Account created", entry.name)
     db.commit()
     return {"id": entry.id}
+
+
+@app.post("/api/accounts/{account_id}/cash-flow-category")
+def set_cash_flow_category(
+    account_id: str,
+    payload: CashFlowCategoryInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    write_access(user)
+    entry = account(db, user, account_id)
+    if entry.category in ("cash", "bank"):
+        fail("Cash and bank accounts are included automatically in the cash-flow reconciliation.")
+    entry.cash_flow_category = payload.category
+    audit(
+        db,
+        user,
+        "Cash-flow category updated",
+        f"{entry.name} · {payload.category or 'Unclassified'}",
+    )
+    db.commit()
+    return {"id": entry.id, "cash_flow_category": entry.cash_flow_category}
 
 
 @app.get("/api/accounts/{account_id}/ledger")
@@ -647,6 +677,46 @@ def reports_cash_book(
     db=Depends(get_db),
 ):
     return cash_book(db, user, start, end)
+
+
+@app.get("/api/reports/cash-flow")
+def reports_cash_flow(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    return cash_flow_statement(db, user, start, end)
+
+
+@app.get("/api/reports/cash-flow/export")
+def export_cash_flow(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    data = cash_flow_statement(db, user, start, end)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Audit", "Cash flow statement"])
+    writer.writerow(["From", data["start"] or "Beginning", "To", data["end"] or "Latest"])
+    writer.writerow(["Opening cash and bank", data["opening_cash"]])
+    writer.writerow(["Closing cash and bank", data["closing_cash"]])
+    writer.writerow(["Net cash movement", data["net_change"]])
+    writer.writerow([])
+    writer.writerow(["Activity", "Counterpart account", "Receipts", "Payments", "Net"])
+    for category, section in data["sections"].items():
+        for item in section["rows"]:
+            writer.writerow([category.title(), item["account"], item["receipts"], item["payments"], item["net"]])
+    for item in data["unclassified"]["rows"]:
+        writer.writerow(["Unclassified", item["account"], item["receipts"], item["payments"], item["net"]])
+    writer.writerow(["Reconciliation difference", data["reconciliation_difference"]])
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="audit-cash-flow.csv"'},
+    )
 
 
 @app.get("/api/reports/cash-book/export")

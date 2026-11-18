@@ -12,12 +12,14 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
 | Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
 | Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0002`, including integrity constraints. |
+| Current migration | Passed | Local development database upgraded from revision `0008` to `0009` with the new nullable cash-flow category column. |
 | Browser sign-in | Passed | Signed into the local fictional demo company. |
 | Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
 | Assistant draft | Passed | Prepared a ₹125 rent payment in explicitly labeled local command mode, then approved it in the UI. |
 | Invoice and settlement | Passed | Created an invoice for ₹200 plus ₹36 tax, posted a ₹236 receipt, and observed `Paid` with ₹0 outstanding. |
 | Tracked sales return | Passed through service flows | Created a demo invoice for two units, returned each unit separately through the manual API and assistant tool approval path, verified a ₹236 credit, two units restored at ₹80 recorded cost, zero invoice balance, and a ₹0 balance-sheet difference. |
 | Tracked supplier return | Passed through manual API | Created purchase bill `BILL-77AF2924`, returned one unit in debit note `DN-9D2B13C9` for ₹70.80 including tax, removed ₹43.33 at moving weighted-average cost, showed zero remaining returnable quantity and a ₹0.00 balance-sheet difference. |
+| Cash-flow statement | Passed through API, mapping, export, and local assistant command | The report reconciled to combined cash and bank movement with a ₹0.00 difference; mapping Rent as operating moved ₹12,375 of month-to-date payments into operating cash flow, seven other counterpart accounts remained visibly unclassified, CSV export returned HTTP 200, and the local assistant reported the sections and unmapped amount. |
 | Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
 | Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
 | Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |
@@ -31,10 +33,11 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - The voucher-reversal draft and cancellation were checked through the local API. Confirmation posting and a live provider conversation have not been exercised.
 - Sales-return calculations, manual API posting, and assistant tool preparation/confirmation were exercised against the local database. A live provider conversation and interactive browser submission of the return form have not been checked.
 - Supplier-return calculations and manual API posting were exercised against the local database. The supplier-return assistant draft and interactive browser submission have not been checked.
+- Cash-flow categories are user-managed and the report reconciles to the combined cash/bank ledger. Account classification choices and totals have been checked through the local API and assistant command, but no statutory reporting or jurisdiction-specific cash-flow rules have been validated.
 - Microphone permissions and speech transcription were not exercised.
 - PDF validation and the cloud OCR path are implemented; real-world invoice transcription accuracy has not been benchmarked. Scanned-page OCR requires provider configuration and consumes tracked tokens.
 - Docker configuration is included but not executed because Docker is not available on this machine.
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
-The development database contains fictional demo records and the explicitly described workflow verification entries, including tracked sales-return and supplier-return examples. Automated tests run in isolated temporary schemas and clean up only those schemas.
+The development database contains fictional demo records, tracked sales-return and supplier-return examples, and an operating cash-flow mapping for Rent. Automated tests run in isolated temporary schemas and clean up only those schemas.

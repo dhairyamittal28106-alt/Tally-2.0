@@ -31,6 +31,18 @@ def money(value):
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def default_cash_flow_category(kind, category="general"):
+    if kind in ("income", "expense") or category in (
+        "customer",
+        "supplier",
+        "tax",
+    ):
+        return "operating"
+    if category == "capital" or kind == "equity":
+        return "financing"
+    return None
+
+
 def fail(message, code=422):
     raise HTTPException(code, message)
 
@@ -672,6 +684,7 @@ def balances(db, user, start=None, end=None):
                 "name": acc.name,
                 "kind": acc.kind,
                 "category": acc.category,
+                "cash_flow_category": acc.cash_flow_category,
                 "email": acc.email,
                 "debit": str(debit),
                 "credit": str(credit),
@@ -1013,7 +1026,12 @@ def adjustment_account(db, user, name, kind):
         if record.kind != kind:
             fail(f"The account {name} already exists with an incompatible type.")
         return record
-    record = Account(company_id=user.company_id, name=name, kind=kind)
+    record = Account(
+        company_id=user.company_id,
+        name=name,
+        kind=kind,
+        cash_flow_category=default_cash_flow_category(kind),
+    )
     db.add(record)
     db.flush()
     return record
@@ -1388,6 +1406,136 @@ def cash_book(db, user, start=None, end=None):
     }
 
 
+def cash_flow_statement(db, user, start=None, end=None):
+    if start and end and start > end:
+        fail("Start date must not be after end date.")
+    cash_accounts = list(
+        db.scalars(
+            select(Account)
+            .where(
+                Account.company_id == user.company_id,
+                Account.category.in_(("cash", "bank")),
+            )
+            .order_by(Account.name)
+        )
+    )
+    cash_ids = {item.id for item in cash_accounts}
+    activity_accounts = {
+        item.id: item
+        for item in db.scalars(
+            select(Account).where(Account.company_id == user.company_id)
+        )
+    }
+    query = (
+        select(Voucher)
+        .join(Entry, Entry.voucher_id == Voucher.id)
+        .where(
+            Voucher.company_id == user.company_id,
+            Entry.account_id.in_(cash_ids) if cash_ids else False,
+        )
+        .distinct()
+    )
+    if start:
+        query = query.where(Voucher.date >= start)
+    if end:
+        query = query.where(Voucher.date <= end)
+    vouchers = list(db.scalars(query.order_by(Voucher.date, Voucher.created_at)))
+    grouped = {
+        "operating": {},
+        "investing": {},
+        "financing": {},
+    }
+    unclassified = {}
+    for voucher in vouchers:
+        lines = list(
+            db.scalars(
+                select(Entry)
+                .join(Account, Account.id == Entry.account_id)
+                .where(
+                    Entry.voucher_id == voucher.id,
+                    Account.company_id == user.company_id,
+                )
+            )
+        )
+        cash_change = sum(
+            (line.debit - line.credit for line in lines if line.account_id in cash_ids),
+            ZERO,
+        )
+        if not cash_change:
+            continue
+        for line in lines:
+            if line.account_id in cash_ids:
+                continue
+            amount = line.credit - line.debit
+            if not amount:
+                continue
+            account_row = activity_accounts.get(line.account_id)
+            if not account_row:
+                continue
+            destination = (
+                grouped.get(account_row.cash_flow_category)
+                if account_row.cash_flow_category
+                else None
+            )
+            bucket = destination if destination is not None else unclassified
+            item = bucket.setdefault(
+                line.account_id,
+                {
+                    "account_id": line.account_id,
+                    "account": account_row.name,
+                    "receipts": ZERO,
+                    "payments": ZERO,
+                    "net": ZERO,
+                    "category": account_row.cash_flow_category,
+                },
+            )
+            item["net"] += amount
+            if amount > 0:
+                item["receipts"] += amount
+            else:
+                item["payments"] += -amount
+    book = cash_book(db, user, start, end)
+
+    def summary(items):
+        rows = sorted(items.values(), key=lambda item: item["account"].lower())
+        return {
+            "receipts": str(sum((item["receipts"] for item in rows), ZERO)),
+            "payments": str(sum((item["payments"] for item in rows), ZERO)),
+            "net": str(sum((item["net"] for item in rows), ZERO)),
+            "rows": [
+                {
+                    **item,
+                    "receipts": str(item["receipts"]),
+                    "payments": str(item["payments"]),
+                    "net": str(item["net"]),
+                }
+                for item in rows
+            ],
+        }
+
+    sections = {
+        category: summary(grouped[category])
+        for category in ("operating", "investing", "financing")
+    }
+    unclassified_result = summary(unclassified)
+    classified_net = sum(
+        (Decimal(section["net"]) for section in sections.values()), ZERO
+    )
+    unclassified_net = Decimal(unclassified_result["net"])
+    net_change = Decimal(book["closing"]) - Decimal(book["opening"])
+    return {
+        "start": str(start) if start else None,
+        "end": str(end) if end else None,
+        "opening_cash": book["opening"],
+        "closing_cash": book["closing"],
+        "net_change": str(net_change),
+        "sections": sections,
+        "unclassified": unclassified_result,
+        "reconciliation_difference": str(classified_net + unclassified_net - net_change),
+        "mapping_required": len(unclassified_result["rows"]) > 0,
+    }
+
+
 def seed_accounts(db, company_id):
     entries = [
         ("Cash", "asset", "cash"),
@@ -1403,7 +1551,15 @@ def seed_accounts(db, company_id):
         ("Output Tax", "liability", "tax"),
     ]
     for name, kind, category in entries:
-        db.add(Account(company_id=company_id, name=name, kind=kind, category=category))
+        db.add(
+            Account(
+                company_id=company_id,
+                name=name,
+                kind=kind,
+                category=category,
+                cash_flow_category=default_cash_flow_category(kind, category),
+            )
+        )
     db.flush()
 
 
@@ -1419,7 +1575,13 @@ def seed_demo(db, user):
         ("Pixel Supply", "liability", "supplier"),
     ]:
         db.add(
-            Account(company_id=user.company_id, name=name, kind=kind, category=category)
+            Account(
+                company_id=user.company_id,
+                name=name,
+                kind=kind,
+                category=category,
+                cash_flow_category=default_cash_flow_category(kind, category),
+            )
         )
     db.flush()
     ids = {

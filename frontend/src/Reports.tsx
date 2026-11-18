@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashForecast, type PeriodComparison, type Report } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashFlowStatement, type CashForecast, type PeriodComparison, type Report } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -17,6 +17,9 @@ export default function Reports({
   const [aging, setAging] = useState<AgingReport | null>(null);
   const [forecast, setForecast] = useState<CashForecast | null>(null);
   const [cashBook, setCashBook] = useState<CashBook | null>(null);
+  const [cashFlow, setCashFlow] = useState<CashFlowStatement | null>(null);
+  const [cashFlowError, setCashFlowError] = useState("");
+  const [cashFlowRevision, setCashFlowRevision] = useState(0);
   const [comparison, setComparison] = useState<PeriodComparison | null>(null);
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [agingKind, setAgingKind] = useState("sale");
@@ -115,6 +118,34 @@ export default function Reports({
       active = false;
     };
   }, [query, revision, tab]);
+  useEffect(() => {
+    if (tab !== "Cash flow statement") return;
+    let active = true;
+    setCashFlow(null);
+    setCashFlowError("");
+    api<CashFlowStatement>(`/reports/cash-flow?${query}`)
+      .then((value) => {
+        if (active) setCashFlow(value);
+      })
+      .catch((e) => {
+        if (active) setCashFlowError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cashFlowRevision, query, revision, tab]);
+  async function updateCashFlowCategory(accountId: string, category: string) {
+    setCashFlowError("");
+    try {
+      await api(`/accounts/${accountId}/cash-flow-category`, {
+        method: "POST",
+        body: JSON.stringify({ category: category || null }),
+      });
+      setCashFlowRevision((value) => value + 1);
+    } catch (e) {
+      setCashFlowError((e as Error).message);
+    }
+  }
   return (
     <>
       <div className="page-heading">
@@ -129,6 +160,10 @@ export default function Reports({
           <a className="secondary" href={`/api/reports/cash-book/export?${query}`}>
             <Download size={16} /> Export cash book
           </a>
+        ) : tab === "Cash flow statement" ? (
+          <a className="secondary" href={`/api/reports/cash-flow/export?${query}`}>
+            <Download size={16} /> Export cash flow
+          </a>
         ) : (
           <a className="secondary" href={`/api/reports/export?${query}`}>
             <Download size={16} /> Export trial balance
@@ -138,7 +173,7 @@ export default function Reports({
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash forecast"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -492,6 +527,102 @@ export default function Reports({
                           </tbody>
                         </table>
                         {!forecast.buckets.some((bucket) => bucket.invoices.length) && <p className="muted aging-empty">No open invoices to project.</p>}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              {tab === "Cash flow statement" && (
+                <>
+                  <div className="report-title aging-title">
+                    <div>
+                      <h2>Cash flow statement</h2>
+                      <span>
+                        Ledger-based movements · {start ? displayDate(start) : "Beginning"} — {end ? displayDate(end) : "Latest"}
+                      </span>
+                    </div>
+                  </div>
+                  <ErrorBox error={cashFlowError} />
+                  {cashFlowError ? null : !cashFlow ? (
+                    <Loading />
+                  ) : (
+                    <>
+                      <div className="mini-metrics aging-metrics">
+                        <div><span>Opening cash & bank</span><strong>{currency(cashFlow.opening_cash)}</strong></div>
+                        <div><span>Net cash movement</span><strong>{currency(cashFlow.net_change)}</strong></div>
+                        <div><span>Closing cash & bank</span><strong>{currency(cashFlow.closing_cash)}</strong></div>
+                      </div>
+                      <div className="form-note">
+                        Each cash or bank voucher is classified using the activity mapped to its counterpart accounts. Internal cash transfers net to zero. This management report follows your ledger mappings; it is not a statutory cash-flow filing.
+                      </div>
+                      {(["operating", "investing", "financing"] as const).map((category) => {
+                        const section = cashFlow.sections[category];
+                        return (
+                          <section className="report-section" key={category}>
+                            <h3>{category[0].toUpperCase() + category.slice(1)} activities</h3>
+                            {section.rows.map((row) => (
+                              <div className="report-row" key={row.account_id}>
+                                <span>{row.account}</span>
+                                <select
+                                  value={category}
+                                  onChange={(event) => updateCashFlowCategory(row.account_id, event.target.value)}
+                                  aria-label={`Classify ${row.account}`}
+                                >
+                                  <option value="">Unclassify</option>
+                                  <option value="operating">Operating</option>
+                                  <option value="investing">Investing</option>
+                                  <option value="financing">Financing</option>
+                                </select>
+                                <strong>{currency(row.net)}</strong>
+                              </div>
+                            ))}
+                            {!section.rows.length && <p className="muted small">No classified movements.</p>}
+                            <div className="report-row total">
+                              <strong>Net {category} cash flow</strong>
+                              <strong>{currency(section.net)}</strong>
+                            </div>
+                          </section>
+                        );
+                      })}
+                      {cashFlow.unclassified.rows.length > 0 && (
+                        <section className="report-section">
+                          <h3>Unclassified movements</h3>
+                          <p className="muted small">Choose an activity for each counterpart account. The statement keeps these amounts visible until they are classified.</p>
+                          <div className="table-wrap">
+                            <table>
+                              <thead><tr><th>Counterpart account</th><th className="right">Receipts</th><th className="right">Payments</th><th className="right">Net</th><th>Activity</th></tr></thead>
+                              <tbody>
+                                {cashFlow.unclassified.rows.map((row) => (
+                                  <tr key={row.account_id}>
+                                    <td className="strong">{row.account}</td>
+                                    <td className="right">{currency(row.receipts)}</td>
+                                    <td className="right">{currency(row.payments)}</td>
+                                    <td className="right">{currency(row.net)}</td>
+                                    <td>
+                                      <select
+                                        value=""
+                                        onChange={(event) => updateCashFlowCategory(row.account_id, event.target.value)}
+                                        aria-label={`Classify ${row.account}`}
+                                      >
+                                        <option value="">Choose activity</option>
+                                        <option value="operating">Operating</option>
+                                        <option value="investing">Investing</option>
+                                        <option value="financing">Financing</option>
+                                      </select>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                              <tfoot><tr><td>Unclassified total</td><td className="right">{currency(cashFlow.unclassified.receipts)}</td><td className="right">{currency(cashFlow.unclassified.payments)}</td><td className="right">{currency(cashFlow.unclassified.net)}</td><td /></tr></tfoot>
+                            </table>
+                          </div>
+                        </section>
+                      )}
+                      <div className={`report-check ${Number(cashFlow.reconciliation_difference) === 0 ? "positive" : "negative"}`}>
+                        <CheckCircle2 size={19} />
+                        {Number(cashFlow.reconciliation_difference) === 0
+                          ? `Cash movement reconciles to the cash book.${cashFlow.mapping_required ? ` ${cashFlow.unclassified.rows.length} counterpart accounts need classification.` : " All counterpart accounts are classified."}`
+                          : `Cash-flow difference: ${currency(cashFlow.reconciliation_difference)}`}
                       </div>
                     </>
                   )}

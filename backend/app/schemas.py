@@ -26,7 +26,12 @@ class AccountInput(BaseModel):
     category: Literal[
         "general", "bank", "cash", "customer", "supplier", "tax", "capital"
     ] = "general"
+    cash_flow_category: Literal["operating", "investing", "financing"] | None = None
     email: str = Field(default="", max_length=200)
+
+
+class CashFlowCategoryInput(BaseModel):
+    category: Literal["operating", "investing", "financing"] | None
 
 
 class LineInput(BaseModel):

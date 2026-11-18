@@ -22,9 +22,9 @@ Audit is not just an inventory tracker or a chatbot that explains accounting. Th
 
 ## Working development release
 
-Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and date-filtered ledgers with CSV export, balanced vouchers and traceable settlement reversals, sales and purchase invoices, partial and multi-invoice settlements, commercial credit/debit adjustment notes, tracked customer and supplier returns with invoice notes and inventory cost adjustments, receivable and payable aging, an invoice-based cash forecast, a date-filtered cash and bank book with CSV export, exact same-length period comparisons for profit and loss, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation and record-from-statement workflows, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
+Implemented: company onboarding, sign-in, owner/accountant/viewer roles, accounts and date-filtered ledgers with CSV export, balanced vouchers and traceable settlement reversals, sales and purchase invoices, partial and multi-invoice settlements, commercial credit/debit adjustment notes, tracked customer and supplier returns with invoice notes and inventory cost adjustments, receivable and payable aging, an invoice-based cash forecast, a date-filtered cash and bank book with CSV export, a ledger-based cash flow statement with configurable counterpart mappings and reconciliation, exact same-length period comparisons for profit and loss, a perpetual inventory ledger with weighted-average costing by warehouse, transfers and stock adjustments, bank CSV imports with exact-amount reconciliation and record-from-statement workflows, dashboard, trial balance, profit and loss, balance sheet, CSV export, printable invoices, period locks, and audit history.
 
-The assistant has a cloud tool-calling adapter with reviewable voucher, voucher-reversal, customer-return, supplier-return, invoice, stock-movement, reconciliation-match, and statement-entry drafts, bank reconciliation lookups, invoice-based cash forecasts, exact financial period comparisons, cash and bank book lookups, and token tracking. Voucher reversals are prepared only for an exact searched voucher, then revalidated and posted only after confirmation. Return drafts show note values and inventory cost effects, then revalidate before posting. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, reconciliation status, cash forecasts, cash book summaries, month-to-date profit comparisons, and exact-number voucher reversal drafts. Browser voice input and text-PDF extraction are wired into the assistant; scanned PDFs use cloud OCR when configured, with token usage tracked. Live cloud AI and microphone transcription still require external configuration and verification.
+The assistant has a cloud tool-calling adapter with reviewable voucher, voucher-reversal, customer-return, supplier-return, invoice, stock-movement, reconciliation-match, and statement-entry drafts, bank reconciliation lookups, invoice-based cash forecasts, cash flow statements, exact financial period comparisons, cash and bank book lookups, and token tracking. Voucher reversals are prepared only for an exact searched voucher, then revalidated and posted only after confirmation. Return drafts show note values and inventory cost effects, then revalidate before posting. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups, reconciliation status, cash forecasts, cash flow statements, cash book summaries, month-to-date profit comparisons, and exact-number voucher reversal drafts. Browser voice input and text-PDF extraction are wired into the assistant; scanned PDFs use cloud OCR when configured, with token usage tracked. Live cloud AI and microphone transcription still require external configuration and verification.
 
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 
@@ -68,8 +68,8 @@ Users should be able to switch methods at any point. For example, the assistant 
 - Double-entry accounting with balanced debit and credit entries.
 - Payment, receipt, journal, contra, and opening vouchers.
 - Period locks, traceable corrections, and reversal entries.
-- Trial balance, profit and loss, balance sheet, and cash-flow reporting.
-- Invoice-based cash forecast using current cash/bank ledgers and open invoice due dates; a full cash-flow statement remains planned.
+- Trial balance, profit and loss, and balance sheet.
+- Invoice-based cash forecast using current cash/bank ledgers and open invoice due dates.
 
 ### Sales, purchases, and outstanding balances
 
@@ -95,6 +95,7 @@ Inventory is one module of Audit; it does not define the whole application.
 - Business dashboards with reports that link back to source entries.
 - Invoice-based cash projection grouped by due date, with the assumptions shown in the report.
 - Cash and bank book with account running balances and period CSV export.
+- Ledger-based cash-flow statement with user-managed operating, investing, and financing mappings, unclassified movement visibility, and cash-book reconciliation. It is a management report, not statutory cash-flow classification.
 - Date filters, comparisons, and CSV exports.
 
 ### AI and voice

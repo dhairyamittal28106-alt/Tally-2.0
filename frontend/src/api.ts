@@ -3,6 +3,7 @@ export type Account = {
   name: string;
   kind: string;
   category: string;
+  cash_flow_category: "operating" | "investing" | "financing" | null;
   email: string;
   debit: string;
   credit: string;
@@ -237,6 +238,27 @@ export type CashBook = {
     paid: string;
     balance: string;
   }[];
+};
+export type CashFlowStatement = {
+  start: string | null;
+  end: string | null;
+  opening_cash: string;
+  closing_cash: string;
+  net_change: string;
+  reconciliation_difference: string;
+  mapping_required: boolean;
+  sections: Record<"operating" | "investing" | "financing", {
+    receipts: string;
+    payments: string;
+    net: string;
+    rows: { account_id: string; account: string; receipts: string; payments: string; net: string; category: string | null }[];
+  }>;
+  unclassified: {
+    receipts: string;
+    payments: string;
+    net: string;
+    rows: { account_id: string; account: string; receipts: string; payments: string; net: string; category: string | null }[];
+  };
 };
 export type Dashboard = {
   month: string;

@@ -18,6 +18,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState("general");
   const [kind, setKind] = useState("asset");
+  const [cashFlowCategory, setCashFlowCategory] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -27,6 +28,7 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
         ...Object.fromEntries(new FormData(event.currentTarget)),
         kind,
         category,
+        cash_flow_category: cashFlowCategory || null,
       });
       onSaved();
     } catch (e) {
@@ -56,6 +58,9 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
+                if (e.target.value === "cash" || e.target.value === "bank") {
+                  setCashFlowCategory("");
+                }
                 setKind(
                   (
                     {
@@ -93,6 +98,17 @@ export function AccountForm({ onClose, onSaved }: Omit<Props, "accounts">) {
             </select>
           </label>
         </div>
+        {category !== "cash" && category !== "bank" && (
+          <label>
+            Cash-flow activity
+            <select value={cashFlowCategory} onChange={(e) => setCashFlowCategory(e.target.value)}>
+              <option value="">Classify later</option>
+              <option value="operating">Operating</option>
+              <option value="investing">Investing</option>
+              <option value="financing">Financing</option>
+            </select>
+          </label>
+        )}
         <label>
           Email (optional)
           <input name="email" type="email" />

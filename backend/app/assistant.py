@@ -43,6 +43,7 @@ from .inventory import (
 from .inventory import (
     preview_product_update,
     product_fields,
+    product_label,
     update_product_details,
 )
 from .inventory import (
@@ -186,7 +187,7 @@ def draft_view(db, user, draft):
     elif draft.action == "stock":
         item = inventory_product(db, user, payload["product_id"])
         source = inventory_warehouse(db, user, payload["warehouse_id"])
-        payload["product"] = f"{item.sku} · {item.name}"
+        payload["product"] = f"{item.sku} · {product_label(item)}"
         payload["warehouse"] = source.name
         if payload.get("destination_id"):
             payload["destination"] = inventory_warehouse(
@@ -194,7 +195,7 @@ def draft_view(db, user, draft):
             ).name
     elif draft.action == "product_update":
         item = inventory_product(db, user, payload["product_id"])
-        payload["product"] = f"{item.sku} · {item.name}"
+        payload["product"] = f"{item.sku} · {product_label(item)}"
     elif draft.action == "reconciliation":
         statement = db.scalar(
             select(StatementLine).where(
@@ -436,7 +437,7 @@ def prepare(db, user, action, arguments):
             fail("The requested product details already have those values.")
         product_update_payload = {
             "product_id": item.id,
-            "product": f"{item.sku} · {item.name}",
+            "product": f"{item.sku} · {product_label(item)}",
             "before": current,
             "updated": next_values,
             "changes": changes,
@@ -802,7 +803,7 @@ TOOLS = [
     },
     {
         "name": "prepare_product_update",
-        "description": "Prepare changes to an existing product's SKU, name, unit, reorder level, target stock, or selling price for explicit human approval. Use inventory_status to select the exact product ID. Include only fields the user asked to change. Ask if the product or requested value is ambiguous. This never changes stock quantity or value and does not apply until confirmed.",
+        "description": "Prepare changes to an existing product's SKU, name, variant label, unit, reorder level, target stock, or selling price for explicit human approval. Use inventory_status to select the exact product ID. Include only fields the user asked to change. Ask if the product or requested value is ambiguous. This never changes stock quantity or value and does not apply until confirmed.",
         "input_schema": tool_schema(ProductUpdateDraftInput),
     },
     {
@@ -989,8 +990,8 @@ def local_reply(db, user, message):
             draft["id"],
         )
     product_update_match = re.fullmatch(
-        r"(?:set|change|update)\s+(target stock|reorder level|selling price)\s+(?:for\s+)?(?:sku\s+)?([a-z0-9._-]+)\s+to\s+(\d+(?:\.\d+)?)\.?",
-        lower,
+        r"(?:set|change|update)\s+(target stock|reorder level|selling price|variant)\s+(?:for\s+)?(?:sku\s+)?([a-z0-9._-]+)\s+to\s+(.+?)\.?",
+        message.strip(),
         flags=re.I,
     )
     if product_update_match:
@@ -1015,16 +1016,20 @@ def local_reply(db, user, message):
             "target stock": "target_stock",
             "reorder level": "reorder_level",
             "selling price": "selling_price",
-        }[label]
+            "variant": "variant",
+        }[label.lower()]
+        requested_value = (
+            Decimal(value) if field != "variant" else value.strip()
+        )
         draft = prepare(
             db,
             user,
             "product_update",
-            {"product_id": matches[0]["id"], field: Decimal(value)},
+            {"product_id": matches[0]["id"], field: requested_value},
         )
         return (
             prefix
-            + f"Product update draft prepared for {matches[0]['sku']} · {matches[0]['name']}. Review the exact change below. Nothing has been updated.",
+            + f"Product update draft prepared for {matches[0]['sku']} · {matches[0]['display_name']}. Review the exact change below. Nothing has been updated.",
             None,
             draft["id"],
         )
@@ -1065,7 +1070,7 @@ def local_reply(db, user, message):
         products = [
             x
             for x in data["products"]
-            if x["name"].lower() in lower or x["sku"].lower() in lower
+            if x["display_name"].lower() in lower or x["sku"].lower() in lower
         ]
         if reorder_request:
             products = [x for x in data["products"] if x["low_stock"]]
@@ -1074,7 +1079,7 @@ def local_reply(db, user, message):
                 suggested = Decimal(item["suggested_order"])
                 if suggested <= 0:
                     lines.append(
-                        f"{item['sku']} · {item['name']}: {item['quantity']} {item['unit']} available; set a target stock above available quantity to calculate an order."
+                        f"{item['sku']} · {item['display_name']}: {item['quantity']} {item['unit']} available; set a target stock above available quantity to calculate an order."
                     )
                     continue
                 average_cost = (
@@ -1088,14 +1093,14 @@ def local_reply(db, user, message):
                     else " · cost estimate unavailable because there is no stock history"
                 )
                 lines.append(
-                    f"{item['sku']} · {item['name']}: order {suggested} {item['unit']} to reach target {item['target_stock']} {item['unit']}{estimate}"
+                    f"{item['sku']} · {item['display_name']}: order {suggested} {item['unit']} to reach target {item['target_stock']} {item['unit']}{estimate}"
                 )
             text = "\n".join(lines) if lines else "No products are at or below their reorder level."
             text += "\n\nCost estimates use current weighted-average cost and are not supplier quotes."
             return prefix + text, data, None
         products = products or data["products"]
         lines = [
-            f"{x['sku']} · {x['name']}: {x['quantity']} {x['unit']} · value ₹{Decimal(x['value']):,.2f}"
+            f"{x['sku']} · {x['display_name']}: {x['quantity']} {x['unit']} · value ₹{Decimal(x['value']):,.2f}"
             for x in products[:30]
         ]
         text = "\n".join(lines) if lines else "No products have been added yet."

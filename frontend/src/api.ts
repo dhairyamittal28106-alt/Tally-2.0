@@ -80,6 +80,7 @@ export type StockProduct = {
   id: string;
   sku: string;
   name: string;
+  variant: string;
   unit: string;
   selling_price: string;
   reorder_level: string;

@@ -213,6 +213,7 @@ class Product(Base):
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
     sku: Mapped[str] = mapped_column(String(50))
     name: Mapped[str] = mapped_column(String(160))
+    variant: Mapped[str | None] = mapped_column(String(100), nullable=True)
     unit: Mapped[str] = mapped_column(String(20), default="pcs")
     reorder_level: Mapped[Decimal] = mapped_column(Numeric(16, 3), default=0)
     target_stock: Mapped[Decimal] = mapped_column(Numeric(16, 3), default=0)

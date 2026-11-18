@@ -164,6 +164,7 @@ class CompanySettingsInput(BaseModel):
 class ProductInput(BaseModel):
     sku: str = Field(min_length=1, max_length=50)
     name: str = Field(min_length=2, max_length=160)
+    variant: str | None = Field(default=None, max_length=100)
     unit: str = Field(default="pcs", min_length=1, max_length=20)
     reorder_level: Decimal = Field(
         default=Decimal(0), ge=0, max_digits=12, decimal_places=3
@@ -184,6 +185,7 @@ class ProductUpdateDraftInput(BaseModel):
     product_id: str
     sku: str | None = Field(default=None, min_length=1, max_length=50)
     name: str | None = Field(default=None, min_length=2, max_length=160)
+    variant: str | None = Field(default=None, max_length=100)
     unit: str | None = Field(default=None, min_length=1, max_length=20)
     reorder_level: Decimal | None = Field(
         default=None, ge=0, max_digits=12, decimal_places=3

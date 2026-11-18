@@ -34,18 +34,18 @@ export default function InventoryPage({
   const [editingProduct, setEditingProduct] = useState<StockProduct | null>(null);
   const [search, setSearch] = useState("");
   const rows = data.products.filter((x) =>
-    `${x.name} ${x.sku}`.toLowerCase().includes(search.toLowerCase()),
+    `${x.name} ${x.variant} ${x.sku}`.toLowerCase().includes(search.toLowerCase()),
   );
   const reorderRows = data.products.filter((item) => item.low_stock);
   function downloadReorderList() {
     const quote = (value: string) => `"${value.replaceAll('"', '""')}"`;
     const content = [
-      ["SKU", "Product", "Available", "Reorder level", "Target stock", "Suggested order", "Unit", "Estimated cost"].map(quote).join(","),
+      ["SKU", "Product", "Variant", "Available", "Reorder level", "Target stock", "Suggested order", "Unit", "Estimated cost"].map(quote).join(","),
       ...reorderRows.map((item) => {
         const order = Number(item.suggested_order);
         const unitCost = Number(item.quantity) > 0 ? Number(item.value) / Number(item.quantity) : null;
         const estimate = unitCost === null ? "" : (unitCost * order).toFixed(2);
-        return [item.sku, item.name, item.quantity, item.reorder_level, item.target_stock, item.suggested_order, item.unit, estimate].map((value) => quote(String(value))).join(",");
+        return [item.sku, item.name, item.variant, item.quantity, item.reorder_level, item.target_stock, item.suggested_order, item.unit, estimate].map((value) => quote(String(value))).join(",");
       }),
     ].join("\n");
     const url = URL.createObjectURL(new Blob([content], { type: "text/csv" }));
@@ -131,7 +131,7 @@ export default function InventoryPage({
                         {item.name}
                       </button>
                       <small>
-                        {item.sku} · {item.unit}
+                        {item.sku} · {item.variant ? `${item.variant} · ` : ""}{item.unit}
                       </small>
                     </td>
                     <td className="strong">
@@ -190,7 +190,7 @@ export default function InventoryPage({
                   const averageCost = Number(item.quantity) > 0 ? Number(item.value) / Number(item.quantity) : null;
                   return (
                     <tr key={item.id}>
-                      <td><strong>{item.name}</strong><small>{item.sku}</small></td>
+                      <td><strong>{item.name}</strong><small>{item.sku}{item.variant ? ` · ${item.variant}` : ""}</small></td>
                       <td>{item.quantity} {item.unit}</td>
                       <td>{item.target_stock} {item.unit}</td>
                       <td className="strong">
@@ -268,7 +268,7 @@ function ProductDetails({
       .catch((e) => setError((e as Error).message));
   }, [item.id]);
   return (
-    <Modal title={`${item.name} · ${item.sku}`} onClose={onClose} wide>
+    <Modal title={`${item.name}${item.variant ? ` · ${item.variant}` : ""} · ${item.sku}`} onClose={onClose} wide>
       <div className="summary-box">
         <strong>
           {item.quantity} {item.unit} · {currency(item.value)} total value
@@ -404,6 +404,16 @@ function InventoryModal({
               Product name
               <input name="name" required minLength={2} defaultValue={product?.name || ""} />
             </label>
+            <label>
+              Variant details
+              <input
+                name="variant"
+                maxLength={100}
+                defaultValue={product?.variant || ""}
+                placeholder="Blue · Large"
+              />
+              <small className="muted">Give each size or color its own SKU so stock is tracked separately.</small>
+            </label>
             <div className="form-grid">
               <label>
                 Unit
@@ -479,7 +489,7 @@ function InventoryModal({
                 <option value="">Choose product</option>
                 {data.products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.sku} · {p.name}
+                  {p.sku} · {p.name}{p.variant ? ` · ${p.variant}` : ""}
                   </option>
                 ))}
               </select>

@@ -62,6 +62,7 @@ from .inventory import (
     post_purchase_return,
     post_sales_return,
     post_stock,
+    product_label,
     snapshot,
     update_product_details,
 )
@@ -546,13 +547,14 @@ def create_product(
         company_id=user.company_id,
         sku=sku,
         name=payload.name.strip(),
+        variant=(payload.variant or "").strip() or None,
         unit=payload.unit.strip(),
         reorder_level=payload.reorder_level,
         target_stock=target_stock,
         selling_price=payload.selling_price,
     )
     db.add(item)
-    audit(db, user, "Product created", f"{sku} · {item.name}")
+    audit(db, user, "Product created", f"{sku} · {product_label(item)}")
     db.commit()
     return {"id": item.id}
 

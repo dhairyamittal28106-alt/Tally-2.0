@@ -51,10 +51,15 @@ def product(db, user, product_id):
     return record
 
 
+def product_label(item):
+    return f"{item.name} · {item.variant}" if item.variant else item.name
+
+
 def product_fields(item):
     return {
         "sku": item.sku,
         "name": item.name,
+        "variant": item.variant or "",
         "unit": item.unit,
         "reorder_level": str(item.reorder_level),
         "target_stock": str(item.target_stock),
@@ -69,6 +74,7 @@ def preview_product_update(db, user, product_id, payload):
     current = product_fields(item)
     sku = payload.sku.strip().upper()
     name = payload.name.strip()
+    variant = (payload.variant if payload.variant is not None else item.variant or "").strip()
     unit = payload.unit.strip()
     if not sku or not name or not unit:
         fail("SKU, product name, and unit are required.")
@@ -92,6 +98,7 @@ def preview_product_update(db, user, product_id, payload):
     updated = {
         "sku": sku,
         "name": name,
+        "variant": variant,
         "unit": unit,
         "reorder_level": str(payload.reorder_level),
         "target_stock": str(target_stock),
@@ -100,6 +107,7 @@ def preview_product_update(db, user, product_id, payload):
     labels = {
         "sku": "SKU",
         "name": "name",
+        "variant": "variant",
         "unit": "unit",
         "reorder_level": "reorder level",
         "target_stock": "target stock",
@@ -138,6 +146,7 @@ def update_product_details(db, user, product_id, payload, expected=None):
     sku = updated["sku"]
     item.sku = sku
     item.name = updated["name"]
+    item.variant = updated["variant"] or None
     item.unit = updated["unit"]
     item.reorder_level = Decimal(updated["reorder_level"])
     item.target_stock = target_stock
@@ -863,7 +872,7 @@ def post_stock(db, user, payload: StockInput, source="manual"):
         db,
         user,
         "Stock movement posted",
-        f"{payload.kind} · {product(db, user, payload.product_id).name} · {payload.quantity}",
+        f"{payload.kind} · {product_label(product(db, user, payload.product_id))} · {payload.quantity}",
     )
     db.flush()
     return operation
@@ -908,6 +917,8 @@ def snapshot(db, user):
                 "id": item.id,
                 "sku": item.sku,
                 "name": item.name,
+                "display_name": product_label(item),
+                "variant": item.variant or "",
                 "unit": item.unit,
                 "selling_price": str(item.selling_price),
                 "reorder_level": str(item.reorder_level),

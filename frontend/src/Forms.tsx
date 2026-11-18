@@ -448,7 +448,9 @@ export function InvoiceForm({
                       ? {
                           ...x,
                           product_id: e.target.value,
-                          description: selected?.name || x.description,
+                          description: selected
+                            ? `${selected.name}${selected.variant ? ` · ${selected.variant}` : ""}`
+                            : x.description,
                           rate: sale
                             ? selected?.selling_price || x.rate
                             : x.rate,
@@ -461,7 +463,7 @@ export function InvoiceForm({
               <option value="">Service / untracked</option>
               {inventory.products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.sku} · {p.name} ({p.quantity})
+                  {p.sku} · {p.name}{p.variant ? ` · ${p.variant}` : ""} ({p.quantity})
                 </option>
               ))}
             </select>

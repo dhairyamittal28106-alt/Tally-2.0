@@ -680,8 +680,8 @@ export function Invoices({
                 {sale ? "Issue credit note" : "Issue debit note"}
               </button>
             )}
-            {canWrite && sale && Number(selected.outstanding) > 0 && selected.items.some(
-              (item) => item.product_id && Number(item.quantity) > Number(item.returned_quantity || 0),
+            {canWrite && Number(selected.outstanding) > 0 && selected.items.some(
+              (item) => item.product_id && Number(item.returnable_quantity || 0) > 0,
             ) && (
               <button
                 className="secondary"
@@ -691,7 +691,7 @@ export function Invoices({
                   onReturn(invoice);
                 }}
               >
-                Record stock return
+                {sale ? "Record stock return" : "Return goods to supplier"}
               </button>
             )}
           </div>

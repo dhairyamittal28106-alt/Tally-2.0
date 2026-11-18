@@ -13,6 +13,7 @@ from .models import (
     Invoice,
     InvoiceAdjustment,
     Settlement,
+    StockBalance,
     Voucher,
 )
 from .schemas import (
@@ -837,6 +838,30 @@ def invoice_list(db, user):
             .order_by(Invoice.date.desc(), Invoice.number)
         )
     )
+    stock_pool = {}
+    stock_product_ids = {
+        item["product_id"]
+        for invoice in invoices
+        for item in invoice.items
+        if invoice.kind == "purchase" and item.get("product_id") and item.get("warehouse_id")
+    }
+    stock_warehouse_ids = {
+        item["warehouse_id"]
+        for invoice in invoices
+        for item in invoice.items
+        if invoice.kind == "purchase" and item.get("product_id") and item.get("warehouse_id")
+    }
+    if stock_product_ids and stock_warehouse_ids:
+        for balance in db.scalars(
+            select(StockBalance).where(
+                StockBalance.product_id.in_(stock_product_ids),
+                StockBalance.warehouse_id.in_(stock_warehouse_ids),
+            )
+        ):
+            stock_pool[(balance.product_id, balance.warehouse_id)] = [
+                balance.quantity,
+                balance.value,
+            ]
     adjustment_map = {}
     if invoices:
         for note in db.scalars(
@@ -869,22 +894,42 @@ def invoice_list(db, user):
                 )
                 for key in totals:
                     totals[key] += Decimal(item[key])
-        items = [
-            {
-                **item,
-                "item_index": index,
-                "returned_quantity": str(
-                    returned_values.get(index, {}).get("quantity", ZERO)
-                ),
-                "returned_subtotal": str(
-                    returned_values.get(index, {}).get("subtotal", ZERO)
-                ),
-                "returned_tax": str(
-                    returned_values.get(index, {}).get("tax", ZERO)
-                ),
-            }
-            for index, item in enumerate(inv.items)
-        ]
+        items = []
+        for index, item in enumerate(inv.items):
+            already_returned = returned_values.get(
+                index,
+                {"quantity": ZERO, "subtotal": ZERO, "tax": ZERO, "cost_value": ZERO},
+            )
+            remaining = max(
+                Decimal(item["quantity"]) - already_returned["quantity"], ZERO
+            )
+            returnable = remaining if inv.kind == "sale" and item.get("product_id") else ZERO
+            returnable_cost = ZERO
+            if inv.kind == "purchase" and item.get("product_id") and item.get("warehouse_id"):
+                key = (item["product_id"], item["warehouse_id"])
+                available, value = stock_pool.get(key, [ZERO, ZERO])
+                returnable = min(remaining, available)
+                if available and returnable:
+                    returnable_cost = (
+                        value
+                        if returnable == available
+                        else money(value * returnable / available)
+                    )
+                    stock_pool[key] = [
+                        available - returnable,
+                        value - returnable_cost,
+                    ]
+            items.append(
+                {
+                    **item,
+                    "item_index": index,
+                    "returned_quantity": str(already_returned["quantity"]),
+                    "returned_subtotal": str(already_returned["subtotal"]),
+                    "returned_tax": str(already_returned["tax"]),
+                    "returnable_quantity": str(returnable),
+                    "returnable_cost_value": str(returnable_cost),
+                }
+            )
         outstanding = inv.total - inv.paid - inv.adjusted
         status = (
             "Paid"

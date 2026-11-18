@@ -353,6 +353,8 @@ function DraftCard({
                 ? "Statement transaction recorded and matched"
               : draft.action === "sales_return"
                 ? "Sales return recorded"
+              : draft.action === "purchase_return"
+                ? "Supplier return recorded"
               : "Posted to your books"
             : draft.status === "cancelled"
               ? "Draft cancelled"
@@ -395,14 +397,14 @@ function DraftCard({
         {draft.action === "reversal" && (
           <span className="muted small">Reversal entry</span>
         )}
-        {draft.action === "sales_return" && (
+        {(draft.action === "sales_return" || draft.action === "purchase_return") && (
           <>
             <div className="draft-line">
-              <span>Sales invoice</span>
+              <span>{draft.action === "sales_return" ? "Sales invoice" : "Purchase bill"}</span>
               <strong>{String(payload.invoice_number)} · {String(payload.party)}</strong>
             </div>
             <div className="draft-line">
-              <span>Credit note subtotal and tax</span>
+              <span>{draft.action === "sales_return" ? "Credit note subtotal and tax" : "Debit note subtotal and tax"}</span>
               <strong>{currency(String(payload.subtotal))} + {currency(String(payload.tax))}</strong>
             </div>
           </>
@@ -421,8 +423,8 @@ function DraftCard({
             <span>
               {item.description}
               <small>
-                {draft.action === "sales_return"
-                  ? `${item.quantity} returned · credit ${currency(String(Number(item.subtotal || 0) + Number(item.tax || 0)))} · stock cost ${currency(String(item.cost_value || 0))}`
+                {draft.action === "sales_return" || draft.action === "purchase_return"
+                  ? `${item.quantity} ${draft.action === "sales_return" ? "returned" : "to return"} · note ${currency(String(Number(item.subtotal || 0) + Number(item.tax || 0)))} · stock value ${currency(String(item.cost_value || 0))}`
                   : `${item.quantity} × ${currency(item.rate || "0")} · tax ${item.tax_rate || "0"}%`}
               </small>
             </span>
@@ -576,6 +578,8 @@ function DraftCard({
                   ? "Record & match"
                 : draft.action === "sales_return"
                   ? "Confirm return"
+                : draft.action === "purchase_return"
+                  ? "Confirm supplier return"
                 : draft.action === "reversal"
                   ? "Confirm reversal"
                 : draft.action === "settlement"

@@ -108,6 +108,10 @@ class SalesReturnInput(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
 
 
+class PurchaseReturnInput(SalesReturnInput):
+    pass
+
+
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=6000)
 

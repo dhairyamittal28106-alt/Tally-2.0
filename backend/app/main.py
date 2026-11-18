@@ -56,7 +56,7 @@ from .assistant import (
 from .auth import current_user, digest, owner, password_hash, password_matches, sign_in
 from .database import Base, engine, get_db
 from .inventory import ledger as stock_ledger
-from .inventory import post_sales_return, post_stock, snapshot
+from .inventory import post_purchase_return, post_sales_return, post_stock, snapshot
 from .models import (
     Account,
     Audit,
@@ -94,6 +94,7 @@ from .schemas import (
     Setup,
     StockInput,
     SalesReturnInput,
+    PurchaseReturnInput,
     VoucherInput,
     WarehouseInput,
 )
@@ -555,6 +556,26 @@ def return_sales_invoice(
     if payload.invoice_id != invoice_id:
         fail("Return invoice does not match the request path.")
     adjustment = post_sales_return(db, user, invoice_id, payload)
+    db.commit()
+    return {
+        "id": adjustment.id,
+        "number": adjustment.number,
+        "voucher_id": adjustment.voucher_id,
+        "total": str(adjustment.total),
+        "returned_items": adjustment.returned_items,
+    }
+
+
+@app.post("/api/invoices/{invoice_id}/purchase-returns")
+def return_purchase_invoice(
+    invoice_id: str,
+    payload: PurchaseReturnInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    if payload.invoice_id != invoice_id:
+        fail("Return purchase bill does not match the request path.")
+    adjustment = post_purchase_return(db, user, invoice_id, payload)
     db.commit()
     return {
         "id": adjustment.id,

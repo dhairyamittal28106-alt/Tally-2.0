@@ -62,6 +62,7 @@ export type Invoice = {
     description: string;
     product_id?: string;
     warehouse_id?: string;
+    item_index?: number;
     quantity: string;
     rate: string;
     tax_rate: string;
@@ -69,6 +70,8 @@ export type Invoice = {
     returned_quantity?: string;
     returned_subtotal?: string;
     returned_tax?: string;
+    returnable_quantity?: string;
+    returnable_cost_value?: string;
     total: string;
   }[];
 };

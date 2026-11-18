@@ -178,6 +178,7 @@ def invoice_movements(db, user, payload):
                     payload.date,
                     "purchase",
                     item.description,
+                    item_index,
                 )
             )
         else:
@@ -400,6 +401,230 @@ def post_sales_return(db, user, invoice_id, payload: SalesReturnInput, source="m
         db,
         user,
         "Sales return recorded",
+        f"{invoice.number} · {len(details)} inventory lines · {subtotal + tax}",
+    )
+    db.flush()
+    return adjustment
+
+
+def purchase_return_preview(db, user, invoice, payload):
+    from .accounting import fail, money, validate_date
+
+    if invoice.kind != "purchase":
+        fail("Supplier returns can only be recorded against a purchase bill.")
+    validate_date(db, user, payload.date)
+    if payload.date < invoice.date:
+        fail("Return date cannot be before the purchase bill date.")
+    if payload.date > date.today():
+        fail("Supplier returns cannot be dated in the future.")
+    previous = db.scalars(
+        select(InvoiceAdjustment).where(InvoiceAdjustment.invoice_id == invoice.id)
+    )
+    returned = {}
+    for note in previous:
+        for item in note.returned_items or []:
+            index = item["item_index"]
+            totals = returned.setdefault(
+                index,
+                {"quantity": Decimal(0), "subtotal": Decimal(0), "tax": Decimal(0)},
+            )
+            for key in totals:
+                totals[key] += Decimal(item[key])
+    positions = {}
+    details = []
+    subtotal = Decimal(0)
+    tax = Decimal(0)
+    cost_total = Decimal(0)
+    seen = set()
+    for request_item in payload.items:
+        index = request_item.item_index
+        if index in seen or index >= len(invoice.items):
+            fail("Choose each purchase bill line once using a valid line number.")
+        seen.add(index)
+        original = invoice.items[index]
+        if not original.get("product_id") or not original.get("warehouse_id"):
+            fail("Only tracked inventory lines can be recorded as physical returns.")
+        original_quantity = Decimal(original["quantity"])
+        prior_values = returned.get(
+            index,
+            {"quantity": Decimal(0), "subtotal": Decimal(0), "tax": Decimal(0)},
+        )
+        remaining_quantity = original_quantity - prior_values["quantity"]
+        if request_item.quantity > remaining_quantity:
+            fail(
+                f"Only {remaining_quantity} units from bill line {index + 1} remain eligible for return."
+            )
+        item_product = product(db, user, original["product_id"])
+        item_warehouse = warehouse(db, user, original["warehouse_id"])
+        key = (item_product.id, item_warehouse.id)
+        if key not in positions:
+            record = db.scalar(
+                select(StockBalance).where(
+                    StockBalance.product_id == item_product.id,
+                    StockBalance.warehouse_id == item_warehouse.id,
+                )
+            )
+            if not record:
+                fail(f"No stock is available in {item_warehouse.name} for this return.")
+            if record.last_date and payload.date < record.last_date:
+                fail(
+                    f"Stock is already costed through {record.last_date}. Use that date or later; backdated recosting is not supported."
+                )
+            positions[key] = [record.quantity, record.value, item_warehouse.name]
+        available, stock_value, warehouse_name = positions[key]
+        if request_item.quantity > available:
+            fail(
+                f"Only {available} units are available in {warehouse_name} for this supplier return."
+            )
+        item_cost = (
+            stock_value
+            if request_item.quantity == available
+            else money(stock_value * request_item.quantity / available)
+        )
+        positions[key][0] -= request_item.quantity
+        positions[key][1] -= item_cost
+        is_final_quantity = request_item.quantity == remaining_quantity
+        if is_final_quantity:
+            item_subtotal = Decimal(original["subtotal"]) - prior_values["subtotal"]
+            item_tax = Decimal(original["tax"]) - prior_values["tax"]
+        else:
+            item_subtotal = money(Decimal(original["rate"]) * request_item.quantity)
+            item_tax = money(item_subtotal * Decimal(original["tax_rate"]) / 100)
+        if item_subtotal <= 0:
+            fail("Returned purchase lines must have a positive value.")
+        details.append(
+            {
+                "item_index": index,
+                "quantity": str(request_item.quantity),
+                "subtotal": str(item_subtotal),
+                "tax": str(item_tax),
+                "cost_value": str(item_cost),
+            }
+        )
+        subtotal += item_subtotal
+        tax += item_tax
+        cost_total += item_cost
+    return details, subtotal, tax, cost_total
+
+
+def post_purchase_return(db, user, invoice_id, payload: SalesReturnInput, source="manual"):
+    from .accounting import (
+        audit,
+        fail,
+        post_invoice_adjustment,
+        post_voucher,
+    )
+
+    write_access(user)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{user.company_id}:{payload.request_key}"},
+    )
+    prior = db.scalar(
+        select(InvoiceAdjustment).where(
+            InvoiceAdjustment.company_id == user.company_id,
+            InvoiceAdjustment.request_key == payload.request_key,
+        )
+    )
+    if prior:
+        requested = sorted(
+            (item.item_index, item.quantity) for item in payload.items
+        )
+        recorded = sorted(
+            (item["item_index"], Decimal(item["quantity"]))
+            for item in prior.returned_items
+        )
+        if (
+            prior.invoice_id != invoice_id
+            or prior.date != payload.date
+            or prior.reason != payload.reason
+            or requested != recorded
+        ):
+            fail("This request key belongs to a different return.", 409)
+        return prior
+    invoice = db.scalar(
+        select(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.company_id == user.company_id)
+        .with_for_update()
+    )
+    if not invoice:
+        fail("Purchase bill not found in this company.", 404)
+    lock_inventory(db, user)
+    details, subtotal, tax, cost_total = purchase_return_preview(
+        db, user, invoice, payload
+    )
+    adjustment = post_invoice_adjustment(
+        db,
+        user,
+        InvoiceAdjustmentInput(
+            invoice_id=invoice.id,
+            date=payload.date,
+            reason=payload.reason,
+            subtotal=subtotal,
+            tax=tax,
+            request_key=payload.request_key,
+        ),
+        source=source,
+    )
+    adjustment.returned_items = details
+    operation = StockOperation(
+        company_id=user.company_id,
+        request_key=f"purchase-return-{payload.request_key}",
+        payload=payload.model_dump(mode="json"),
+    )
+    db.add(operation)
+    db.flush()
+    for item in details:
+        original = invoice.items[item["item_index"]]
+        record = position(
+            db,
+            user,
+            original["product_id"],
+            original["warehouse_id"],
+            payload.date,
+        )
+        movement = move(
+            db,
+            user,
+            record,
+            -Decimal(item["quantity"]),
+            -Decimal(item["cost_value"]),
+            payload.date,
+            "purchase_return",
+            f"Return to supplier for {invoice.number}: {payload.reason}"[:500],
+            item["item_index"],
+        )
+        movement.operation_id = operation.id
+    if cost_total:
+        control = stock_account(db, user)
+        returns_account = control_account(db, user, "Purchase Returns", "income")
+        voucher = post_voucher(
+            db,
+            user,
+            VoucherInput(
+                kind="journal",
+                date=payload.date,
+                description=f"Inventory cost removed for {invoice.number}"[:500],
+                request_key=f"purchase-return-stock-{payload.request_key}",
+                lines=[
+                    LineInput(account_id=returns_account.id, debit=cost_total),
+                    LineInput(account_id=control.id, credit=cost_total),
+                ],
+            ),
+            source=source,
+            internal_kind="stock",
+            stock_allowed=True,
+        )
+        operation.voucher_id = voucher.id
+        db.flush()
+        for item in db.scalars(
+            select(StockMovement).where(StockMovement.operation_id == operation.id)
+        ):
+            item.voucher_id = voucher.id
+    audit(
+        db,
+        user,
+        "Supplier return recorded",
         f"{invoice.number} · {len(details)} inventory lines · {subtotal + tax}",
     )
     db.flush()

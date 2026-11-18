@@ -38,7 +38,7 @@ import {
   AccountForm,
   BatchSettlementForm,
   InvoiceAdjustmentForm,
-  SalesReturnForm,
+  InvoiceReturnForm,
   InvoiceForm,
   SettlementForm,
   VoucherForm,
@@ -420,7 +420,7 @@ export default function App() {
         />
       )} {" "}
       {salesReturn && (
-        <SalesReturnForm
+        <InvoiceReturnForm
           invoice={salesReturn}
           onClose={() => setSalesReturn(null)}
           onSaved={() => {

@@ -1115,6 +1115,29 @@ tfoot td {
   grid-template-columns: 1fr 1fr;
   gap: 0 18px;
 }
+.form-lines {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+}
+.return-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 12px;
+}
+.return-line span {
+  min-width: 0;
+  font-size: 12px;
+}
+.return-line small {
+  display: block;
+  margin-top: 5px;
+  color: #919ba9;
+}
 .form-note {
   font-size: 11px;
   color: #919ba9;

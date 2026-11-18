@@ -552,6 +552,8 @@ def return_sales_invoice(
     user=Depends(current_user),
     db=Depends(get_db),
 ):
+    if payload.invoice_id != invoice_id:
+        fail("Return invoice does not match the request path.")
     adjustment = post_sales_return(db, user, invoice_id, payload)
     db.commit()
     return {

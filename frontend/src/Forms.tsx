@@ -860,7 +860,7 @@ export function InvoiceAdjustmentForm({
         <div className="summary-box">
           <strong>Note total · {currency(total)}</strong>
           <span>
-            The note reduces this invoice balance. Update physical stock separately in Inventory if goods are returned.
+            This note adjusts the invoice value only. Use Record stock return to restore tracked goods to inventory.
           </span>
         </div>
         <p className="form-note">
@@ -870,6 +870,122 @@ export function InvoiceAdjustmentForm({
           <button type="button" className="secondary" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={busy || total <= 0}>
             {busy ? "Posting…" : sale ? "Post credit note" : "Post debit note"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function SalesReturnForm({
+  invoice,
+  onClose,
+  onSaved,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [quantities, setQuantities] = useState<Record<number, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const key = useRef(requestKey());
+  const lines = invoice.items
+    .map((item, item_index) => ({ ...item, item_index }))
+    .filter((item) => item.product_id && item.warehouse_id);
+  const selected = lines.filter((item) => Number(quantities[item.item_index]) > 0);
+  const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const totals = selected.reduce(
+    (sum, item) => {
+      const quantity = Number(quantities[item.item_index]);
+      const available = Number(item.quantity) - Number(item.returned_quantity || 0);
+      const subtotal = quantity === available
+        ? Number(item.subtotal || item.total) - Number(item.returned_subtotal || 0)
+        : round(Number(item.rate) * quantity);
+      const tax = quantity === available
+        ? Number(item.total) - Number(item.subtotal || item.total) - Number(item.returned_tax || 0)
+        : round(subtotal * Number(item.tax_rate) / 100);
+      return { subtotal: sum.subtotal + subtotal, tax: sum.tax + tax };
+    },
+    { subtotal: 0, tax: 0 },
+  );
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const form = new FormData(event.currentTarget);
+      await post(`/invoices/${invoice.id}/returns`, {
+        invoice_id: invoice.id,
+        date: form.get("date"),
+        reason: form.get("reason"),
+        request_key: key.current,
+        items: selected.map((item) => ({
+          item_index: item.item_index,
+          quantity: quantities[item.item_index],
+        })),
+      });
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Record sales return" onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="summary-box">
+          <strong>{invoice.party}</strong>
+          <span>{invoice.number} · outstanding {currency(invoice.outstanding)}</span>
+        </div>
+        <label>
+          Return date
+          <input name="date" type="date" min={invoice.date} defaultValue={today()} required />
+        </label>
+        <label>
+          Reason
+          <input name="reason" minLength={3} maxLength={500} placeholder="Damaged goods or customer return" required />
+        </label>
+        <div className="form-lines">
+          {lines.map((item) => {
+            const available = Number(item.quantity) - Number(item.returned_quantity || 0);
+            return (
+              <label className="return-line" key={item.item_index}>
+                <span>
+                  {item.description}
+                  <small>{available} of {item.quantity} available to return · {currency(item.rate)} each</small>
+                </span>
+                <input
+                  aria-label={`Return quantity for ${item.description}`}
+                  type="number"
+                  min="0"
+                  max={available}
+                  step="0.001"
+                  value={quantities[item.item_index] || ""}
+                  onChange={(event) => setQuantities((current) => ({
+                    ...current,
+                    [item.item_index]: event.target.value,
+                  }))}
+                />
+              </label>
+            );
+          })}
+        </div>
+        <div className="summary-box">
+          <strong>Credit note · {currency(totals.subtotal + totals.tax)}</strong>
+          <span>Subtotal {currency(totals.subtotal)} · tax {currency(totals.tax)}. Returned units are restored to the invoice warehouse at their recorded cost.</span>
+        </div>
+        <p className="form-note">
+          The return amount must fit within the invoice’s unpaid balance. If it has been fully paid, reverse the related settlement before recording this return.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={busy || selected.length === 0 || totals.subtotal + totals.tax <= 0}>
+            {busy ? "Posting…" : "Post sales return"}
           </button>
         </div>
       </form>

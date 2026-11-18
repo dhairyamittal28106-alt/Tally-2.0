@@ -38,6 +38,7 @@ import {
   AccountForm,
   BatchSettlementForm,
   InvoiceAdjustmentForm,
+  SalesReturnForm,
   InvoiceForm,
   SettlementForm,
   VoucherForm,
@@ -77,6 +78,7 @@ export default function App() {
   const [modal, setModal] = useState("");
   const [settlement, setSettlement] = useState<Invoice | null>(null);
   const [adjustment, setAdjustment] = useState<Invoice | null>(null);
+  const [salesReturn, setSalesReturn] = useState<Invoice | null>(null);
   const [batchKind, setBatchKind] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
@@ -324,6 +326,7 @@ export default function App() {
               onSettle={setSettlement}
               onBatchSettle={() => setBatchKind(page === "Sales" ? "sale" : "purchase")}
               onAdjust={setAdjustment}
+              onReturn={setSalesReturn}
             />
           )}{" "}
           {page === "Inventory" && (
@@ -412,6 +415,16 @@ export default function App() {
           onClose={() => setAdjustment(null)}
           onSaved={() => {
             setAdjustment(null);
+            saved();
+          }}
+        />
+      )} {" "}
+      {salesReturn && (
+        <SalesReturnForm
+          invoice={salesReturn}
+          onClose={() => setSalesReturn(null)}
+          onSaved={() => {
+            setSalesReturn(null);
             saved();
           }}
         />

@@ -199,56 +199,14 @@ def invoice_movements(db, user, payload):
     return movements, purchase_value, costs
 
 
-def post_sales_return(db, user, invoice_id, payload: SalesReturnInput):
-    from .accounting import (
-        audit,
-        fail,
-        money,
-        post_invoice_adjustment,
-        post_voucher,
-        validate_date,
-    )
+def sales_return_preview(db, user, invoice, payload):
+    from .accounting import fail, money, validate_date
 
-    write_access(user)
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-        {"key": f"{user.company_id}:{payload.request_key}"},
-    )
-    prior = db.scalar(
-        select(InvoiceAdjustment).where(
-            InvoiceAdjustment.company_id == user.company_id,
-            InvoiceAdjustment.request_key == payload.request_key,
-        )
-    )
-    if prior:
-        requested = sorted(
-            (item.item_index, item.quantity) for item in payload.items
-        )
-        recorded = sorted(
-            (item["item_index"], Decimal(item["quantity"]))
-            for item in prior.returned_items
-        )
-        if (
-            prior.invoice_id != invoice_id
-            or prior.date != payload.date
-            or prior.reason != payload.reason
-            or requested != recorded
-        ):
-            fail("This request key belongs to a different return.", 409)
-        return prior
-    invoice = db.scalar(
-        select(Invoice)
-        .where(Invoice.id == invoice_id, Invoice.company_id == user.company_id)
-        .with_for_update()
-    )
-    if not invoice:
-        fail("Invoice not found in this company.", 404)
     if invoice.kind != "sale":
         fail("Sales returns can only be recorded against a sales invoice.")
     validate_date(db, user, payload.date)
     if payload.date < invoice.date:
         fail("Return date cannot be before the invoice date.")
-    lock_inventory(db, user)
     previous = db.scalars(
         select(InvoiceAdjustment).where(InvoiceAdjustment.invoice_id == invoice.id)
     )
@@ -320,6 +278,56 @@ def post_sales_return(db, user, invoice_id, payload: SalesReturnInput):
         subtotal += item_subtotal
         tax += item_tax
         cost_total += item_cost
+    return details, subtotal, tax, cost_total
+
+
+def post_sales_return(db, user, invoice_id, payload: SalesReturnInput, source="manual"):
+    from .accounting import (
+        audit,
+        fail,
+        money,
+        post_invoice_adjustment,
+        post_voucher,
+    )
+
+    write_access(user)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{user.company_id}:{payload.request_key}"},
+    )
+    prior = db.scalar(
+        select(InvoiceAdjustment).where(
+            InvoiceAdjustment.company_id == user.company_id,
+            InvoiceAdjustment.request_key == payload.request_key,
+        )
+    )
+    if prior:
+        requested = sorted(
+            (item.item_index, item.quantity) for item in payload.items
+        )
+        recorded = sorted(
+            (item["item_index"], Decimal(item["quantity"]))
+            for item in prior.returned_items
+        )
+        if (
+            prior.invoice_id != invoice_id
+            or prior.date != payload.date
+            or prior.reason != payload.reason
+            or requested != recorded
+        ):
+            fail("This request key belongs to a different return.", 409)
+        return prior
+    invoice = db.scalar(
+        select(Invoice)
+        .where(Invoice.id == invoice_id, Invoice.company_id == user.company_id)
+        .with_for_update()
+    )
+    if not invoice:
+        fail("Invoice not found in this company.", 404)
+    lock_inventory(db, user)
+    details, subtotal, tax, cost_total = sales_return_preview(
+        db, user, invoice, payload
+    )
     adjustment = post_invoice_adjustment(
         db,
         user,
@@ -331,7 +339,7 @@ def post_sales_return(db, user, invoice_id, payload: SalesReturnInput):
             tax=tax,
             request_key=payload.request_key,
         ),
-        source="manual",
+        source=source,
     )
     adjustment.returned_items = details
     operation = StockOperation(
@@ -378,7 +386,7 @@ def post_sales_return(db, user, invoice_id, payload: SalesReturnInput):
                     LineInput(account_id=cost_account.id, credit=cost_total),
                 ],
             ),
-            source="manual",
+            source=source,
             internal_kind="stock",
             stock_allowed=True,
         )

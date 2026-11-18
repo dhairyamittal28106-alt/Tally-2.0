@@ -101,6 +101,7 @@ class SalesReturnItemInput(BaseModel):
 
 
 class SalesReturnInput(BaseModel):
+    invoice_id: str
     date: date
     reason: str = Field(min_length=3, max_length=500)
     items: list[SalesReturnItemInput] = Field(min_length=1, max_length=100)

@@ -445,6 +445,7 @@ export function Invoices({
   onSettle,
   onBatchSettle,
   onAdjust,
+  onReturn,
 }: {
   invoices: Invoice[];
   kind: string;
@@ -454,6 +455,7 @@ export function Invoices({
   onSettle: (invoice: Invoice) => void;
   onBatchSettle: () => void;
   onAdjust: (invoice: Invoice) => void;
+  onReturn: (invoice: Invoice) => void;
 }) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Invoice | null>(null);
@@ -650,7 +652,12 @@ export function Invoices({
                 <div className="report-row" key={note.id}>
                   <span>
                     <strong>{note.number}</strong>
-                    <small>{displayDate(note.date)} · {note.reason}</small>
+                    <small>
+                      {displayDate(note.date)} · {note.reason}
+                      {note.returned_items?.length
+                        ? ` · ${note.returned_items.map((item) => `${selected.items[item.item_index]?.description || "Item"}: ${item.quantity}`).join(", ")} returned`
+                        : ""}
+                    </small>
                   </span>
                   <strong>{currency(note.total)}</strong>
                 </div>
@@ -671,6 +678,20 @@ export function Invoices({
                 }}
               >
                 {sale ? "Issue credit note" : "Issue debit note"}
+              </button>
+            )}
+            {canWrite && sale && Number(selected.outstanding) > 0 && selected.items.some(
+              (item) => item.product_id && Number(item.quantity) > Number(item.returned_quantity || 0),
+            ) && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  const invoice = selected;
+                  setSelected(null);
+                  onReturn(invoice);
+                }}
+              >
+                Record stock return
               </button>
             )}
           </div>

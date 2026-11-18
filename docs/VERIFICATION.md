@@ -16,6 +16,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
 | Assistant draft | Passed | Prepared a ₹125 rent payment in explicitly labeled local command mode, then approved it in the UI. |
 | Invoice and settlement | Passed | Created an invoice for ₹200 plus ₹36 tax, posted a ₹236 receipt, and observed `Paid` with ₹0 outstanding. |
+| Tracked sales return | Passed through service flows | Created a demo invoice for two units, returned each unit separately through the manual API and assistant tool approval path, verified a ₹236 credit, two units restored at ₹80 recorded cost, zero invoice balance, and a ₹0 balance-sheet difference. |
 | Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
 | Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
 | Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |
@@ -27,10 +28,11 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 
 - Cloud tests use simulated responses. No live model call was made because no provider key/model is configured.
 - The voucher-reversal draft and cancellation were checked through the local API. Confirmation posting and a live provider conversation have not been exercised.
+- Sales-return calculations, manual API posting, and assistant tool preparation/confirmation were exercised against the local database. A live provider conversation and interactive browser submission of the return form have not been checked.
 - Microphone permissions and speech transcription were not exercised.
 - PDF validation and the cloud OCR path are implemented; real-world invoice transcription accuracy has not been benchmarked. Scanned-page OCR requires provider configuration and consumes tracked tokens.
 - Docker configuration is included but not executed because Docker is not available on this machine.
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
-The development database contains fictional demo records and the explicitly described browser verification entries. Automated tests run in isolated temporary schemas and clean up only those schemas.
+The development database contains fictional demo records and the explicitly described workflow verification entries, including a tracked sales-return example. Automated tests run in isolated temporary schemas and clean up only those schemas.

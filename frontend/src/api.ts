@@ -54,6 +54,7 @@ export type Invoice = {
     subtotal: string;
     tax: string;
     total: string;
+    returned_items?: { item_index: number; quantity: string }[];
   }[];
   outstanding: string;
   status: string;
@@ -64,6 +65,10 @@ export type Invoice = {
     quantity: string;
     rate: string;
     tax_rate: string;
+    subtotal?: string;
+    returned_quantity?: string;
+    returned_subtotal?: string;
+    returned_tax?: string;
     total: string;
   }[];
 };

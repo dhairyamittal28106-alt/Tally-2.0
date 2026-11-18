@@ -859,18 +859,29 @@ def invoice_list(db, user):
             )
     for inv in invoices:
         party = account(db, user, inv.party_id)
-        returned_quantities = {}
+        returned_values = {}
         for note in adjustment_map.get(inv.id, []):
             for item in note["returned_items"]:
                 index = item["item_index"]
-                returned_quantities[index] = (
-                    returned_quantities.get(index, ZERO)
-                    + Decimal(item["quantity"])
+                totals = returned_values.setdefault(
+                    index,
+                    {"quantity": ZERO, "subtotal": ZERO, "tax": ZERO},
                 )
+                for key in totals:
+                    totals[key] += Decimal(item[key])
         items = [
             {
                 **item,
-                "returned_quantity": str(returned_quantities.get(index, ZERO)),
+                "item_index": index,
+                "returned_quantity": str(
+                    returned_values.get(index, {}).get("quantity", ZERO)
+                ),
+                "returned_subtotal": str(
+                    returned_values.get(index, {}).get("subtotal", ZERO)
+                ),
+                "returned_tax": str(
+                    returned_values.get(index, {}).get("tax", ZERO)
+                ),
             }
             for index, item in enumerate(inv.items)
         ]

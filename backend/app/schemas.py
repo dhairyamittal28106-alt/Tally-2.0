@@ -147,6 +147,11 @@ class MemberInput(BaseModel):
     role: Literal["accountant", "viewer"]
 
 
+class MemberUpdate(BaseModel):
+    role: Literal["accountant", "viewer"]
+    active: bool
+
+
 class LockInput(BaseModel):
     locked_through: date | None
 

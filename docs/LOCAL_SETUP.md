@@ -123,6 +123,6 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 - Owners can update the company name and earliest allowed posting date (financial year start) in Settings. Future start dates are rejected; period locks remain a separate control.
 - Date handling currently follows the backend's local date. Production deployments should configure the business timezone consistently.
 - Each login belongs to one company; creating a separate company uses a separate owner account. In-session company switching is not implemented.
-- Role enforcement and sessions work, but self-service password reset, MFA, invitation email, and account recovery are not implemented.
+- Owners can change a team member between accountant and viewer, revoke access, and restore access. Revoking access invalidates all of that member's sessions; owner accounts cannot be demoted or revoked here. Self-service password reset, MFA, invitation email, and account recovery are not implemented.
 - Cloud provider calls and browser microphone transcription need live credentials/permissions for full verification. Provider protocol behavior is tested with simulated responses.
 - This is a local development release, not a production accounting service. Production work includes backup/restore verification, deployment security, accounting review, performance testing, and jurisdiction-specific validation.

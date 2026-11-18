@@ -92,6 +92,7 @@ from .schemas import (
     LockInput,
     Login,
     MemberInput,
+    MemberUpdate,
     ProductInput,
     ReconciliationMatch,
     RecordStatementInput,
@@ -219,7 +220,11 @@ def setup(payload: Setup, request: Request, response: Response, db=Depends(get_d
 def login(payload: Login, request: Request, response: Response, db=Depends(get_db)):
     limited(request, "auth")
     user = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
-    if not user or not password_matches(user.password_hash, payload.password):
+    if (
+        not user
+        or not user.is_active
+        or not password_matches(user.password_hash, payload.password)
+    ):
         fail("Email or password is incorrect.", 401)
     sign_in(db, user, response)
     db.commit()
@@ -1063,7 +1068,13 @@ def settings(user=Depends(current_user), db=Depends(get_db)):
     return {
         **identity(db, user),
         "members": [
-            {"id": x.id, "name": x.name, "email": x.email, "role": x.role}
+            {
+                "id": x.id,
+                "name": x.name,
+                "email": x.email,
+                "role": x.role,
+                "active": x.is_active,
+            }
             for x in users
         ],
         "input_tokens": usage[0],
@@ -1085,6 +1096,42 @@ def member(payload: MemberInput, user=Depends(owner), db=Depends(get_db)):
     audit(db, user, "Member created", f"{member.email} · {member.role}")
     db.commit()
     return {"id": member.id}
+
+
+@app.post("/api/settings/members/{member_id}")
+def update_member(
+    member_id: str,
+    payload: MemberUpdate,
+    user=Depends(owner),
+    db=Depends(get_db),
+):
+    member = db.scalar(
+        select(User).where(
+            User.id == member_id,
+            User.company_id == user.company_id,
+        )
+    )
+    if not member:
+        fail("Team member not found in this company.", 404)
+    if member.role == "owner":
+        fail("Owner access cannot be changed through team member settings.")
+    changes = []
+    if member.role != payload.role:
+        changes.append(f"role: {member.role} → {payload.role}")
+        member.role = payload.role
+    if member.is_active != payload.active:
+        member.is_active = payload.active
+        changes.append("access restored" if payload.active else "access revoked")
+        if not payload.active:
+            sessions = db.scalars(
+                select(LoginSession).where(LoginSession.user_id == member.id)
+            )
+            for session in sessions:
+                db.delete(session)
+    if changes:
+        audit(db, user, "Team member updated", f"{member.email} · {' · '.join(changes)}")
+    db.commit()
+    return {"id": member.id, "role": member.role, "active": member.is_active}
 
 
 @app.post("/api/settings/period-lock")

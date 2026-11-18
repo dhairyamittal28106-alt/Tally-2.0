@@ -12,7 +12,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
 | Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
 | Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0002`, including integrity constraints. |
-| Current migration | Passed | Local development database upgraded from revision `0008` to `0009` with the new nullable cash-flow category column. |
+| Current migration | Passed | Local development database upgrades are recorded through revision `0010`; revisions `0009` and `0010` add cash-flow mappings and active team-member state. |
 | Browser sign-in | Passed | Signed into the local fictional demo company. |
 | Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
 | Assistant draft | Passed | Prepared a ₹125 rent payment in explicitly labeled local command mode, then approved it in the UI. |
@@ -22,6 +22,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | Cash-flow statement | Passed through API, mapping, export, and local assistant command | The report reconciled to combined cash and bank movement with a ₹0.00 difference; mapping Rent as operating moved ₹12,375 of month-to-date payments into operating cash flow, seven other counterpart accounts remained visibly unclassified, CSV export returned HTTP 200, and the local assistant reported the sections and unmapped amount. |
 | Account editing | Passed through API | Renamed a new ledger account and saved its operating cash-flow mapping; attempted type/category changes on the active Rent account and a rename of the reserved Sales account were rejected with HTTP 422. |
 | Company and financial-year settings | Passed through API | Saved the current company settings and confirmed that a future financial-year start is rejected with HTTP 422. |
+| Team access management | Passed through API | Created a fictional accountant, changed the role to viewer and confirmed account creation was denied with HTTP 403; revocation invalidated the existing session and login with HTTP 401. Restored access and verified sign-in, confirmed owner access cannot be changed (HTTP 422), then left the demo member revoked. |
 | Reporting | Passed | Profit and loss rendered source totals; balance sheet showed equal assets and liabilities/equity/profit. |
 | Persistence | Passed | Demo entries and paid invoice remained after service restart and PostgreSQL recovery. |
 | Browser errors | Passed for checked flows | No console errors during the completed posting and report workflows. |
@@ -42,4 +43,4 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
-The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, and the described account-edit verification example. Automated tests run in isolated temporary schemas and clean up only those schemas.
+The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account-edit verification, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.

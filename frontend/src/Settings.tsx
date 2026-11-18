@@ -4,7 +4,7 @@ import { api, post, today, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
 type SettingsData = Identity & {
-  members: { id: string; name: string; email: string; role: string }[];
+  members: { id: string; name: string; email: string; role: string; active: boolean }[];
   input_tokens: number;
   output_tokens: number;
   token_limit: number;
@@ -82,6 +82,20 @@ export default function Settings({
       await load();
       onChanged();
       setSuccess("Company settings saved.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function updateMember(memberId: string, role: string, active: boolean) {
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await post(`/settings/members/${memberId}`, { role, active });
+      await load();
+      setSuccess(active ? "Team member access updated." : "Team member access revoked.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -222,6 +236,8 @@ export default function Settings({
                     <th>Name</th>
                     <th>Email</th>
                     <th>Role</th>
+                    <th>Access</th>
+                    {identity.user.role === "owner" && <th>Manage</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -232,6 +248,34 @@ export default function Settings({
                       <td>
                         <Status value={member.role} />
                       </td>
+                      <td><Status value={member.active ? "active" : "revoked"} /></td>
+                      {identity.user.role === "owner" && (
+                        <td>
+                          {member.role === "owner" ? (
+                            <span className="muted small">Protected owner</span>
+                          ) : (
+                            <div className="member-actions">
+                              <select
+                                aria-label={`Role for ${member.name}`}
+                                value={member.role}
+                                disabled={busy || !member.active}
+                                onChange={(event) => updateMember(member.id, event.target.value, member.active)}
+                              >
+                                <option value="accountant">Accountant</option>
+                                <option value="viewer">Viewer</option>
+                              </select>
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => updateMember(member.id, member.role, !member.active)}
+                              >
+                                {member.active ? "Revoke access" : "Restore access"}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

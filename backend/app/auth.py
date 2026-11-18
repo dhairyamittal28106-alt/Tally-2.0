@@ -63,8 +63,8 @@ def current_user(audit_session: str | None = Cookie(default=None), db=Depends(ge
     if expires <= datetime.now(timezone.utc):
         raise HTTPException(401, "Your session has expired.")
     user = db.get(User, session.user_id)
-    if not user:
-        raise HTTPException(401, "Account not found.")
+    if not user or not user.is_active:
+        raise HTTPException(401, "Account access has been disabled.")
     return user
 
 

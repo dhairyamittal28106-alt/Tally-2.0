@@ -111,7 +111,7 @@ Inventory is one module of Audit; it does not define the whole application.
 
 ### Business controls
 
-- Owner, accountant, and viewer roles.
+- Owner, accountant, and viewer roles, with owner-managed role changes and access revocation.
 - Company-level data isolation.
 - Server-side permission checks for both manual and AI operations.
 - Audit history recording the actor, source, action, and time.

@@ -20,6 +20,11 @@ class Login(BaseModel):
     password: str
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
 class AccountInput(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     kind: Literal["asset", "liability", "equity", "income", "expense"]

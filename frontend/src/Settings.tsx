@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ShieldCheck, Sparkles, Users } from "lucide-react";
+import { KeyRound, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { api, post, today, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
@@ -28,6 +28,8 @@ export default function Settings({
   const [financialYearStart, setFinancialYearStart] = useState(
     identity.company.financial_year_start,
   );
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   async function load() {
     const value = await api<SettingsData>("/settings");
     setData(value);
@@ -102,6 +104,25 @@ export default function Settings({
       setBusy(false);
     }
   }
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await post("/settings/password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setSuccess("Password changed. Other active sessions were signed out.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <div className="page-heading">
@@ -123,6 +144,37 @@ export default function Settings({
         <Loading />
       ) : (
         <div className="settings-grid">
+          <section className="panel settings-card">
+            <h2>
+              <KeyRound size={19} /> Sign-in security
+            </h2>
+            <form onSubmit={changePassword}>
+              <label>
+                Current password
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <label>
+                New password
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <p className="form-note">Use at least 10 characters. Changing your password signs out other browsers and devices.</p>
+              <button className="primary" disabled={busy}>Change password</button>
+            </form>
+          </section>
           <section className="panel settings-card">
             <h2>
               <ShieldCheck size={19} /> Company & accounting

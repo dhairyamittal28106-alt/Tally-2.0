@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import (
+    Cookie,
     Depends,
     FastAPI,
     File,
@@ -108,6 +109,7 @@ from .schemas import (
     Login,
     MemberInput,
     MemberUpdate,
+    PasswordChange,
     ProductInput,
     ProductUpdateInput,
     PurchaseOrderBillInput,
@@ -1137,6 +1139,28 @@ def member(payload: MemberInput, user=Depends(owner), db=Depends(get_db)):
     audit(db, user, "Member created", f"{member.email} · {member.role}")
     db.commit()
     return {"id": member.id}
+
+
+@app.post("/api/settings/password")
+def change_password(
+    payload: PasswordChange,
+    audit_session: str | None = Cookie(default=None),
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    if not password_matches(user.password_hash, payload.current_password):
+        fail("The current password is incorrect.", 400)
+    if payload.current_password == payload.new_password:
+        fail("Choose a new password different from the current password.")
+    user.password_hash = password_hash(payload.new_password)
+    current_hash = digest(audit_session) if audit_session else None
+    sessions = db.scalars(select(LoginSession).where(LoginSession.user_id == user.id))
+    for session in sessions:
+        if session.token_hash != current_hash:
+            db.delete(session)
+    audit(db, user, "Password changed", "Other active sessions were signed out")
+    db.commit()
+    return {"ok": True}
 
 
 @app.post("/api/settings/members/{member_id}")

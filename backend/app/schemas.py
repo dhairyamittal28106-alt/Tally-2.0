@@ -39,6 +39,13 @@ class CostCentreInput(BaseModel):
     name: str = Field(min_length=2, max_length=120)
 
 
+class BudgetInput(BaseModel):
+    account_id: str
+    period_start: date
+    period_end: date
+    amount: Decimal = Field(gt=0, max_digits=16, decimal_places=2)
+
+
 class CashFlowCategoryInput(BaseModel):
     category: Literal["operating", "investing", "financing"] | None
 

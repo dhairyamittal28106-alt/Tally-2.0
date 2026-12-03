@@ -210,6 +210,7 @@ export type CostCentreReport = {
   rows: { name: string; debit: string; credit: string; net: string; vouchers: number }[];
   note: string;
 };
+export type BudgetVariance = { id: string; account: string; period_start: string; period_end: string; budget: string; actual: string; variance: string };
 export type AgingReport = {
   kind: string;
   as_of: string;

@@ -64,6 +64,17 @@ class CostCentre(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class Budget(Base):
+    __tablename__ = "budgets"
+    __table_args__ = (UniqueConstraint("company_id", "account_id", "period_start", "period_end"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+
+
 class Account(Base):
     __tablename__ = "accounts"
     __table_args__ = (UniqueConstraint("company_id", "name"),)

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Download, KeyRound, ShieldCheck, Users } from "lucide-react";
-import { api, post, today, type CostCentre, type Identity } from "./api";
+import { api, post, today, type Account, type CostCentre, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
 type SettingsData = Identity & {
@@ -32,9 +32,16 @@ export default function Settings({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [costCentreName, setCostCentreName] = useState("");
+  const [accountChoices, setAccountChoices] = useState<Account[]>([]);
+  const [budgetAccount, setBudgetAccount] = useState("");
+  const [budgetStart, setBudgetStart] = useState(today());
+  const [budgetEnd, setBudgetEnd] = useState(today());
+  const [budgetAmount, setBudgetAmount] = useState("");
   async function load() {
     const value = await api<SettingsData>("/settings");
+    const accounts = await api<Account[]>("/accounts");
     setData(value);
+    setAccountChoices(accounts.filter((account) => account.kind === "expense"));
     setCompanyName(value.company.name);
     setFinancialYearStart(value.company.financial_year_start);
   }
@@ -141,6 +148,21 @@ export default function Settings({
       setBusy(false);
     }
   }
+  async function createBudget(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await post("/budgets", { account_id: budgetAccount, period_start: budgetStart, period_end: budgetEnd, amount: budgetAmount });
+      setBudgetAmount("");
+      setSuccess("Budget created. Open Reports → Budgets to review variance.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <div className="page-heading">
@@ -173,6 +195,16 @@ export default function Settings({
               <button className="primary" disabled={busy}>Create cost centre</button>
             </form>
             {data.cost_centres.length > 0 && <ul className="simple-list">{data.cost_centres.map((centre) => <li key={centre.id}>{centre.name}</li>)}</ul>}
+          </section>
+          <section className="panel settings-card">
+            <h2>Budgets</h2>
+            <p className="muted">Set an expense budget and compare it with posted debit movement in Reports.</p>
+            <form onSubmit={createBudget}>
+              <label>Expense account<select value={budgetAccount} onChange={(event) => setBudgetAccount(event.target.value)} required><option value="">Choose account</option>{accountChoices.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+              <div className="form-grid"><label>From<input type="date" value={budgetStart} onChange={(event) => setBudgetStart(event.target.value)} required /></label><label>To<input type="date" value={budgetEnd} onChange={(event) => setBudgetEnd(event.target.value)} required /></label></div>
+              <label>Amount<input type="number" min="0.01" step="0.01" value={budgetAmount} onChange={(event) => setBudgetAmount(event.target.value)} required /></label>
+              <button className="primary" disabled={busy}>Create budget</button>
+            </form>
           </section>
           <section className="panel settings-card">
             <h2>

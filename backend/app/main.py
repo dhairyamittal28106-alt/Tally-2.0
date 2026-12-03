@@ -74,6 +74,7 @@ from .models import (
     ChatMessage,
     Company,
     CostCentre,
+    Budget,
     Draft,
     Entry,
     Invoice,
@@ -106,6 +107,7 @@ from .schemas import (
     ChatInput,
     CompanySettingsInput,
     CostCentreInput,
+    BudgetInput,
     InvoiceInput,
     InvoiceAdjustmentInput,
     LockInput,
@@ -299,6 +301,30 @@ def create_cost_centre(
     audit(db, user, "Cost centre created", centre.name)
     db.commit()
     return {"id": centre.id, "name": centre.name, "active": centre.active}
+
+
+@app.get("/api/budgets")
+def budgets(user=Depends(current_user), db=Depends(get_db)):
+    rows = db.execute(
+        select(Budget, Account.name)
+        .join(Account, Account.id == Budget.account_id)
+        .where(Budget.company_id == user.company_id)
+        .order_by(Budget.period_start.desc(), Account.name)
+    ).all()
+    return [{"id": budget.id, "account_id": budget.account_id, "account": name, "period_start": str(budget.period_start), "period_end": str(budget.period_end), "amount": str(budget.amount)} for budget, name in rows]
+
+
+@app.post("/api/budgets")
+def create_budget(payload: BudgetInput, user=Depends(current_user), db=Depends(get_db)):
+    write_access(user)
+    if payload.period_start > payload.period_end:
+        fail("Budget start date must be on or before its end date.")
+    account(db, user, payload.account_id)
+    budget = Budget(company_id=user.company_id, account_id=payload.account_id, period_start=payload.period_start, period_end=payload.period_end, amount=payload.amount)
+    db.add(budget)
+    audit(db, user, "Budget created", f"{payload.period_start} to {payload.period_end} · {payload.amount}")
+    db.commit()
+    return {"id": budget.id}
 
 
 @app.post("/api/accounts")
@@ -915,6 +941,21 @@ def reports_cost_centres(
         "rows": [{"name": name, "debit": str(debit), "credit": str(credit), "net": str(debit - credit), "vouchers": vouchers} for name, debit, credit, vouchers in rows],
         "note": "Totals include only voucher lines explicitly allocated to a cost centre.",
     }
+
+
+@app.get("/api/reports/budgets")
+def reports_budgets(user=Depends(current_user), db=Depends(get_db)):
+    budgets = list(db.scalars(select(Budget).where(Budget.company_id == user.company_id).order_by(Budget.period_start.desc())))
+    result = []
+    for budget in budgets:
+        actual = db.scalar(
+            select(func.coalesce(func.sum(Entry.debit), 0))
+            .join(Voucher, Voucher.id == Entry.voucher_id)
+            .where(Entry.account_id == budget.account_id, Voucher.company_id == user.company_id, Voucher.date >= budget.period_start, Voucher.date <= budget.period_end)
+        ) or Decimal(0)
+        name = db.scalar(select(Account.name).where(Account.id == budget.account_id))
+        result.append({"id": budget.id, "account": name, "period_start": str(budget.period_start), "period_end": str(budget.period_end), "budget": str(budget.amount), "actual": str(actual), "variance": str(budget.amount - actual)})
+    return result
 
 
 @app.get("/api/reports/cash-book")

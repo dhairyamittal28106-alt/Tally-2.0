@@ -87,6 +87,24 @@ def test_cost_centre_report_includes_allocated_voucher(owner_client):
     assert row["vouchers"] == 1
 
 
+def test_budget_variance_tracks_expense_debits(owner_client):
+    accounts_map = accounts(owner_client)
+    budget = owner_client.post(
+        "/api/budgets",
+        json={
+            "account_id": accounts_map["Rent"]["id"],
+            "period_start": str(date.today()),
+            "period_end": str(date.today()),
+            "amount": "500.00",
+        },
+    )
+    assert budget.status_code == 200, budget.text
+    assert owner_client.post("/api/vouchers", json=payment(owner_client, "250.00")).status_code == 200
+    rows = owner_client.get("/api/reports/budgets").json()
+    assert rows[0]["actual"] == "250.00"
+    assert rows[0]["variance"] == "250.00"
+
+
 def test_balanced_posting_and_report(owner_client):
     response = owner_client.post("/api/vouchers", json=payment(owner_client))
     assert response.status_code == 200, response.text

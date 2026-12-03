@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashFlowStatement, type CashForecast, type CostCentreReport, type PeriodComparison, type Report, type TaxSummary } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type BudgetVariance, type CashBook, type CashFlowStatement, type CashForecast, type CostCentreReport, type PeriodComparison, type Report, type TaxSummary } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -25,6 +25,8 @@ export default function Reports({
   const [taxError, setTaxError] = useState("");
   const [costCentreReport, setCostCentreReport] = useState<CostCentreReport | null>(null);
   const [costCentreError, setCostCentreError] = useState("");
+  const [budgets, setBudgets] = useState<BudgetVariance[] | null>(null);
+  const [budgetError, setBudgetError] = useState("");
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [agingKind, setAgingKind] = useState("sale");
   const [asOf, setAsOf] = useState(today());
@@ -123,6 +125,16 @@ export default function Reports({
     };
   }, [query, revision, tab]);
   useEffect(() => {
+    if (tab !== "Budgets") return;
+    let active = true;
+    setBudgets(null);
+    setBudgetError("");
+    api<BudgetVariance[]>("/reports/budgets")
+      .then((value) => { if (active) setBudgets(value); })
+      .catch((e) => { if (active) setBudgetError(e.message); });
+    return () => { active = false; };
+  }, [revision, tab]);
+  useEffect(() => {
     if (tab !== "Cost centres") return;
     let active = true;
     setCostCentreReport(null);
@@ -201,7 +213,7 @@ export default function Reports({
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast", "Tax summary", "Cost centres"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast", "Tax summary", "Cost centres", "Budgets"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -459,6 +471,13 @@ export default function Reports({
                       <p className="form-note">{costCentreReport.note}</p>
                     </>
                   )}
+                </>
+              )}
+              {tab === "Budgets" && (
+                <>
+                  <div className="report-title"><h2>Budget variance</h2><span>Planned versus posted debit movement</span></div>
+                  <ErrorBox error={budgetError} />
+                  {!budgets && !budgetError ? <Loading /> : budgets && <div className="table-wrap"><table><thead><tr><th>Account</th><th>Period</th><th className="right">Budget</th><th className="right">Actual</th><th className="right">Variance</th></tr></thead><tbody>{budgets.map((row) => <tr key={row.id}><td className="strong">{row.account}</td><td>{displayDate(row.period_start)} — {displayDate(row.period_end)}</td><td className="right">{currency(row.budget)}</td><td className="right">{currency(row.actual)}</td><td className="right strong">{currency(row.variance)}</td></tr>)}</tbody></table>{!budgets.length && <p className="muted aging-empty">No budgets have been created yet.</p>}</div>}
                 </>
               )}
               {tab === "Aging" && (

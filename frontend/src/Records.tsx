@@ -729,7 +729,8 @@ export function PurchaseOrders({
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   async function cancel(order: PurchaseOrder) {
-    if (!window.confirm(`Cancel purchase order ${order.number}?`)) return;
+    const detail = order.status === "partially_billed" ? " and close its remaining quantities" : "";
+    if (!window.confirm(`Cancel purchase order ${order.number}${detail}?`)) return;
     setError("");
     setBusyId(order.id);
     try {
@@ -748,7 +749,7 @@ export function PurchaseOrders({
           <div>
             <div className="eyebrow">SUPPLIER COMMITMENTS</div>
             <h2>Purchase orders</h2>
-            <p className="muted">Orders do not change stock or the ledger until converted to a purchase bill.</p>
+            <p className="muted">Bill and receive an order in one or more deliveries. Only billed quantities affect stock and the ledger.</p>
           </div>
           {canWrite && <button className="secondary" onClick={onCreate}><Plus size={16} /> New purchase order</button>}
         </div>
@@ -777,14 +778,14 @@ export function PurchaseOrders({
                     <td>{order.items.length}</td>
                     <td>
                       <Status value={order.status} />
-                      {order.invoice_number && <small>Bill {order.invoice_number}</small>}
+                      {order.bills.map((bill) => <small key={bill.id}>{bill.number} · {currency(bill.total)}</small>)}
                     </td>
-                    <td className="right strong">{currency(order.total)}</td>
+                    <td className="right"><strong>{currency(order.billed_total)}</strong><small>of {currency(order.total)}</small></td>
                     <td>
-                      {canWrite && order.status === "open" && (
+                      {canWrite && ["open", "partially_billed"].includes(order.status) && (
                         <div className="inventory-actions">
-                          <button className="small-button" onClick={() => setConverting(order)}>Create bill & receive stock</button>
-                          <button className="text-button" disabled={busyId === order.id} onClick={() => cancel(order)}>Cancel</button>
+                          <button className="small-button" onClick={() => setConverting(order)}>Bill & receive quantities</button>
+                          <button className="text-button" disabled={busyId === order.id} onClick={() => cancel(order)}>{order.status === "partially_billed" ? "Close remainder" : "Cancel"}</button>
                         </div>
                       )}
                     </td>
@@ -823,13 +824,25 @@ function PurchaseOrderBillModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(requestKey());
+  const [quantities, setQuantities] = useState<Record<number, string>>(
+    () => Object.fromEntries(order.items.map((item) => [item.item_index, item.remaining_quantity])),
+  );
+  const billPreview = order.items.reduce((total, item) => {
+    const subtotal = Math.round(Number(quantities[item.item_index] || 0) * Number(item.rate) * 100);
+    return total + subtotal + Math.round(subtotal * Number(item.tax_rate) / 100);
+  }, 0) / 100;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
+      const form = new FormData(event.currentTarget);
       await post(`/purchase-orders/${order.id}/bill`, {
-        ...Object.fromEntries(new FormData(event.currentTarget)),
+        date: form.get("date"),
+        due_date: form.get("due_date"),
+        items: order.items
+          .map((item) => ({ item_index: item.item_index, quantity: quantities[item.item_index] }))
+          .filter((item) => Number(item.quantity) > 0),
         request_key: request.current,
       });
       onSaved();
@@ -843,7 +856,7 @@ function PurchaseOrderBillModal({
     <Modal title={`Create bill from ${order.number}`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <p className="muted">This posts one supplier bill and receives the tracked items into stock. The purchase order itself has not changed stock or the ledger.</p>
+        <p className="muted">Enter the quantities on this delivery. Only these quantities will be billed and received; any remainder stays open on the order.</p>
         <label>
           Bill date
           <input name="date" type="date" min={order.order_date} defaultValue={today()} required />
@@ -852,10 +865,26 @@ function PurchaseOrderBillModal({
           Due date
           <input name="due_date" type="date" defaultValue={today()} required />
         </label>
-        <div className="report-row"><span>{order.supplier} · {order.items.length} lines</span><strong>{currency(order.total)}</strong></div>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Order line</th><th>Ordered</th><th>Billed</th><th>Remaining</th><th>Deliver now</th></tr></thead>
+            <tbody>
+              {order.items.map((item) => (
+                <tr key={item.item_index}>
+                  <td>{item.description}<small>{currency(item.rate)} each</small></td>
+                  <td>{item.quantity}</td>
+                  <td>{item.billed_quantity}</td>
+                  <td>{item.remaining_quantity}</td>
+                  <td><input aria-label={`Quantity for ${item.description}`} type="number" min="0" max={item.remaining_quantity} step="0.001" value={quantities[item.item_index] || ""} onChange={(event) => setQuantities((current) => ({ ...current, [item.item_index]: event.target.value }))} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="report-row"><span>Estimated bill total · original order {currency(order.total)}</span><strong>{currency(billPreview)}</strong></div>
         <div className="modal-actions">
           <button type="button" className="secondary" onClick={onClose}>Back</button>
-          <button className="primary" disabled={busy}>{busy ? "Posting bill…" : "Post bill & receive stock"}</button>
+          <button className="primary" disabled={busy}>{busy ? "Posting bill…" : "Post bill & receive selected quantities"}</button>
         </div>
       </form>
     </Modal>

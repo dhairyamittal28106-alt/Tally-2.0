@@ -96,9 +96,15 @@ class PurchaseOrderInput(BaseModel):
     request_key: str = Field(min_length=8, max_length=100)
 
 
+class PurchaseOrderBillItemInput(BaseModel):
+    item_index: int = Field(ge=0, le=99)
+    quantity: Decimal = Field(gt=0, max_digits=10, decimal_places=3)
+
+
 class PurchaseOrderBillInput(BaseModel):
     date: date
     due_date: date
+    items: list[PurchaseOrderBillItemInput] = Field(min_length=1, max_length=100)
     request_key: str = Field(min_length=8, max_length=100)
 
 

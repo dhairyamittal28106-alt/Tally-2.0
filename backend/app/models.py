@@ -144,6 +144,7 @@ class PurchaseOrder(Base):
     order_date: Mapped[date] = mapped_column(Date)
     expected_date: Mapped[date] = mapped_column(Date)
     items: Mapped[list] = mapped_column(JSON)
+    billed_quantities: Mapped[list] = mapped_column(JSON, default=list)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     tax: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
@@ -153,6 +154,21 @@ class PurchaseOrder(Base):
         ForeignKey("invoices.id"), unique=True, nullable=True
     )
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PurchaseOrderBill(Base):
+    __tablename__ = "purchase_order_bills"
+    __table_args__ = (
+        UniqueConstraint("company_id", "request_key"),
+        UniqueConstraint("invoice_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    purchase_order_id: Mapped[str] = mapped_column(ForeignKey("purchase_orders.id"))
+    invoice_id: Mapped[str] = mapped_column(ForeignKey("invoices.id"))
+    request_key: Mapped[str] = mapped_column(String(100))
+    quantities: Mapped[list] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

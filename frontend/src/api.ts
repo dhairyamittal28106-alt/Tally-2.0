@@ -89,7 +89,10 @@ export type PurchaseOrder = {
   status: string;
   invoice_id: string | null;
   invoice_number: string | null;
+  billed_total: string;
+  bills: { id: string; number: string; date: string; total: string }[];
   items: {
+    item_index: number;
     description: string;
     product_id?: string;
     warehouse_id?: string;
@@ -97,6 +100,8 @@ export type PurchaseOrder = {
     rate: string;
     tax_rate: string;
     total: string;
+    billed_quantity: string;
+    remaining_quantity: string;
   }[];
 };
 export type StockProduct = {

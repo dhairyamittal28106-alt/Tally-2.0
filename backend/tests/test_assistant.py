@@ -17,7 +17,7 @@ class Block:
 
 
 def test_cloud_tool_round_trip_requires_ui_approval(owner_client, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-only-placeholder")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-placeholder")
     monkeypatch.setenv("AI_MODEL", "test-model")
     accounts = {x["name"]: x["id"] for x in owner_client.get("/api/accounts").json()}
     calls = []
@@ -74,7 +74,7 @@ def test_cloud_tool_round_trip_requires_ui_approval(owner_client, monkeypatch):
 
 
 def test_provider_failure_does_not_post(owner_client, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-only-placeholder")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-placeholder")
     monkeypatch.setenv("AI_MODEL", "test-model")
 
     def create(**kwargs):
@@ -96,7 +96,7 @@ def test_provider_failure_does_not_post(owner_client, monkeypatch):
 
 
 def test_company_token_limit_blocks_provider_call(owner_client, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-only-placeholder")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only-placeholder")
     monkeypatch.setenv("AI_MODEL", "test-model")
     monkeypatch.setenv("AI_TOKEN_LIMIT", "0")
     assert (

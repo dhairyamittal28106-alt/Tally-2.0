@@ -18,7 +18,7 @@ services:
       - 127.0.0.1:8000:8000
     environment:
       DATABASE_URL: postgresql+psycopg://audit:${POSTGRES_PASSWORD}@db:5432/audit
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_TOKEN_LIMIT: ${AI_TOKEN_LIMIT:-1000000}
       ALLOWED_ORIGINS: http://127.0.0.1:8000,http://localhost:8000

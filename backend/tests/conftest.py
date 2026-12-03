@@ -27,7 +27,7 @@ def test_sessions():
 
 @pytest.fixture
 def client(test_sessions, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("AI_MODEL", raising=False)
     attempts.clear()
 

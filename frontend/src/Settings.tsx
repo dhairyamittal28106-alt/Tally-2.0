@@ -200,7 +200,7 @@ export default function Settings({
                 : "No cloud model is configured. Limited local commands are available without token charges."}
             </p>
             <p className="form-note">
-              To connect AI, set <code>ANTHROPIC_API_KEY</code> and{" "}
+              To connect AI, set <code>OPENROUTER_API_KEY</code> and{" "}
               <code>AI_MODEL</code> in the server’s <code>.env</code> file, then
               restart the backend. Never put API keys in the browser.
             </p>

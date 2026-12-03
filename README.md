@@ -176,7 +176,7 @@ Read-only queries may execute immediately within the user's permissions. Write t
 | Database access | SQLAlchemy | Structured queries and explicit transaction boundaries. |
 | Schema migrations | Alembic | Versioned, reviewable database changes. |
 | Money calculations | Python `Decimal` + PostgreSQL `NUMERIC` | Defined precision and rounding instead of binary floating-point money calculations. |
-| AI integration | Anthropic Python SDK behind an assistant module | Structured tools and human-approved drafts. Model selection is configurable; no paid model is enabled by default. Additional provider adapters can follow. |
+| AI integration | OpenRouter Messages API | Structured tools and human-approved drafts. Model selection is configurable; no paid model is enabled by default. Additional provider adapters can follow. |
 | Speech input | Browser speech recognition initially; Whisper planned | Speech becomes an editable transcript and then uses the same validated assistant workflow. Browser support varies. |
 | Document ingestion | Local PDF text extraction, cloud vision for scanned PDFs | Read bill content and send the transcription to the assistant to prepare a reviewable draft; scanned-page OCR uses provider tokens. |
 | Authentication | Password hashing with Argon2 and server-managed sessions | Keep credentials protected and enforce access on the backend. |

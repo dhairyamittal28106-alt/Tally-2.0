@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from .accounting import (
+    account_ledger,
     account,
     aging_report,
     audit,
@@ -728,6 +729,13 @@ def tool_schema(model):
 
 TOOLS = [
     {
+        "name": "account_ledger",
+        "description": "Read posted transactions and opening and closing balances for one company account. Resolve the account ID using search_accounts and clarify ambiguous names. Dates are inclusive. The tool returns the last 50 entries of the requested period.",
+        "input_schema": {"type": "object", "properties": {
+            "account_id": {"type": "string"}, "start": {"type": "string", "format": "date"},
+            "end": {"type": "string", "format": "date"}}, "required": ["account_id"]},
+    },
+    {
         "name": "purchase_order_lines",
         "description": "Look up an exact purchase order before billing a delivery. Ask for the order number if missing.",
         "input_schema": {"type": "object", "properties": {"number": {"type": "string"}}, "required": ["number"]},
@@ -925,6 +933,11 @@ def cash_flow_result(db, user, start=None, end=None):
 
 
 def execute_tool(db, user, name, arguments):
+    if name == "account_ledger":
+        start = date.fromisoformat(arguments["start"]) if arguments.get("start") else None
+        end = date.fromisoformat(arguments["end"]) if arguments.get("end") else None
+        report = account_ledger(db, user, arguments["account_id"], start, end)
+        return {**report, "row_count": len(report["rows"]), "rows": report["rows"][-50:]}
     if name == "purchase_order_lines":
         order = db.scalar(select(PurchaseOrder).where(
             PurchaseOrder.company_id == user.company_id, PurchaseOrder.number == str(arguments.get("number", "")).strip().upper(),

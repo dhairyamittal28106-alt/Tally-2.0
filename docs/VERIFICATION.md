@@ -11,7 +11,7 @@ Verified locally on Windows with PostgreSQL 18, Python 3.13, and Node.js 24. Lat
 | API and database | Passed | `/api/health` returned HTTP 200 with application `Audit`. |
 | Accounting/API tests | Passed | 20 tests covering posting, rejection, retries, period locks, invoices, settlement, reversals, isolation, roles, reports, PDF rejection, export, and assistant approval. |
 | Cloud protocol tests | Passed | 3 tests with simulated provider responses: tool round-trip and approval, provider failure, and token allowance rejection. |
-| Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0002`, including integrity constraints. |
+| Fresh migrations | Passed | Upgrade from an empty temporary PostgreSQL schema to revision `0014`, including integrity constraints. |
 | Current migration | Passed | Local development database is at revision `0014`; revision `0013` adds supplier purchase orders and `0014` adds partial bill tracking. |
 | Browser sign-in | Passed | Signed into the local fictional demo company. |
 | Manual voucher | Passed | Posted a ₹250 rent payment; expenses increased and bank balance decreased by ₹250. |
@@ -44,10 +44,10 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - Cash-flow categories are user-managed and the report reconciles to the combined cash/bank ledger. Account classification choices and totals have been checked through the local API and assistant command, but no statutory reporting or jurisdiction-specific cash-flow rules have been validated.
 - Microphone permissions and speech transcription were not exercised.
 - PDF validation and the cloud OCR path are implemented; real-world invoice transcription accuracy has not been benchmarked. Scanned-page OCR requires provider configuration and consumes tracked tokens.
-- Docker configuration is included but not executed because Docker is not available on this machine.
+- Docker deployment was checked in GitHub Actions on 3 December 2026. See the release check below.
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
 The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account and product editing verification, reorder and assistant product-update verification products, a two-variant inventory example with a sale, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.
 
-On 3 December 2026, 25 backend tests passed against PostgreSQL, including a fresh upgrade to migration 0014 and a supplier delivery split between assistant approval and manual billing. Duplicate approval left stock unchanged and a stale draft was rejected. The frontend built successfully. A backup of the local development database restored with 23 invoices and balanced journals. The new delivery command was exercised through the chat API. Live provider, microphone and browser approval checks are still outstanding.
+On 3 December 2026, 25 backend tests passed against PostgreSQL, including a fresh upgrade to migration 0014 and a supplier delivery split between assistant approval and manual billing. Duplicate approval left stock unchanged and a stale draft was rejected. The frontend built successfully. A backup of the local development database restored with 23 invoices and balanced journals. The new delivery command was exercised through the chat API. An Edge browser session also signed in, prepared a delivery by typed command, confirmed it on screen and checked the partially billed order. The GitHub clean-install job built and started the Docker stack, served the frontend and passed the backend suite. Live provider and physical microphone checks are still outstanding.

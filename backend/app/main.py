@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .accounting import (
+    account_ledger,
     aging_report,
     account,
     audit,
@@ -415,40 +416,7 @@ def ledger(
     user=Depends(current_user),
     db=Depends(get_db),
 ):
-    if start and end and start > end:
-        fail("Start date must not be after end date.")
-    acc = account(db, user, account_id)
-    query = (
-        select(Entry, Voucher)
-        .join(Voucher, Entry.voucher_id == Voucher.id)
-        .where(Entry.account_id == acc.id, Voucher.company_id == user.company_id)
-    )
-    records = db.execute(query.order_by(Voucher.date, Voucher.created_at)).all()
-    balance, opening, rows = Decimal(0), Decimal(0), []
-    for entry, voucher in records:
-        if end and voucher.date > end:
-            continue
-        balance += entry.debit - entry.credit
-        if start and voucher.date < start:
-            opening = balance
-            continue
-        rows.append(
-            {
-                "id": entry.id,
-                "date": str(voucher.date),
-                "number": voucher.number,
-                "description": voucher.description,
-                "debit": str(entry.debit),
-                "credit": str(entry.credit),
-                "balance": str(balance),
-            }
-        )
-    return {
-        "name": acc.name,
-        "opening": str(opening),
-        "closing": str(balance),
-        "rows": rows,
-    }
+    return account_ledger(db, user, account_id, start, end)
 
 
 @app.get("/api/accounts/{account_id}/ledger/export")

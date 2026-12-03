@@ -110,7 +110,7 @@ Set a strong, URL-safe `POSTGRES_PASSWORD` in `.env`, then run:
 docker compose up --build
 ```
 
-The app binds to localhost port 8000. PostgreSQL is private to the Compose network and persists in a named volume. Docker is not installed on the current development machine, so this packaging path is provided but has not been executed here.
+The app binds to localhost port 8000. PostgreSQL is private to the Compose network and persists in a named volume. The release workflow builds and starts this stack in GitHub Actions and checks the published application.
 
 ## Boundaries of this release
 

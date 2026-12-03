@@ -6,6 +6,7 @@ import {
   requestKey,
   today,
   type Account,
+  type CostCentre,
   type Invoice,
   type Inventory,
 } from "./api";
@@ -145,10 +146,10 @@ export function AccountForm({
   );
 }
 
-export function VoucherForm({ accounts, onClose, onSaved }: Props) {
+export function VoucherForm({ accounts, costCentres, onClose, onSaved }: Props & { costCentres: CostCentre[] }) {
   const [lines, setLines] = useState([
-    { id: requestKey(), account_id: "", debit: "", credit: "" },
-    { id: requestKey(), account_id: "", debit: "", credit: "" },
+    { id: requestKey(), account_id: "", cost_centre_id: "", debit: "", credit: "" },
+    { id: requestKey(), account_id: "", cost_centre_id: "", debit: "", credit: "" },
   ]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -187,6 +188,7 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
         request_key: key.current,
         lines: lines.map((x) => ({
           account_id: x.account_id,
+          cost_centre_id: x.cost_centre_id || null,
           debit: x.debit || "0",
           credit: x.credit || "0",
         })),
@@ -231,12 +233,13 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
         <p className="form-note">Each line is either a debit or a credit. Entering one side disables the other automatically.</p>
         <div className="entry-head">
           <span>Account</span>
+          {costCentres.length > 0 && <span>Cost centre</span>}
           <span>Debit (₹)</span>
           <span>Credit (₹)</span>
           <span />
         </div>
         {lines.map((line, index) => (
-          <div className="entry-line" key={line.id}>
+          <div className={`entry-line ${costCentres.length > 0 ? "has-cost-centre" : ""}`} key={line.id}>
             <select
               aria-label={`Account for line ${index + 1}`}
               required
@@ -250,6 +253,16 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
                 </option>
               ))}
             </select>
+            {costCentres.length > 0 && (
+              <select
+                aria-label={`Cost centre for line ${index + 1}`}
+                value={line.cost_centre_id}
+                onChange={(e) => update(line.id, "cost_centre_id", e.target.value)}
+              >
+                <option value="">No cost centre</option>
+                {costCentres.map((centre) => <option key={centre.id} value={centre.id}>{centre.name}</option>)}
+              </select>
+            )}
             <input
               aria-label={`Debit for line ${index + 1}`}
               type="number"
@@ -287,7 +300,7 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
           onClick={() =>
             setLines([
               ...lines,
-              { id: requestKey(), account_id: "", debit: "", credit: "" },
+              { id: requestKey(), account_id: "", cost_centre_id: "", debit: "", credit: "" },
             ])
           }
         >

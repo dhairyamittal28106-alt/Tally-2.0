@@ -35,6 +35,10 @@ class AccountInput(BaseModel):
     email: str = Field(default="", max_length=200)
 
 
+class CostCentreInput(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
 class CashFlowCategoryInput(BaseModel):
     category: Literal["operating", "investing", "financing"] | None
 
@@ -58,6 +62,7 @@ class AccountUpdate(BaseModel):
 
 class LineInput(BaseModel):
     account_id: str
+    cost_centre_id: str | None = None
     debit: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)
     credit: Decimal = Field(default=Decimal(0), ge=0, max_digits=16, decimal_places=2)
 

@@ -55,6 +55,15 @@ class LoginSession(Base):
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class CostCentre(Base):
+    __tablename__ = "cost_centres"
+    __table_args__ = (UniqueConstraint("company_id", "name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 class Account(Base):
     __tablename__ = "accounts"
     __table_args__ = (UniqueConstraint("company_id", "name"),)
@@ -99,6 +108,7 @@ class Entry(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     voucher_id: Mapped[str] = mapped_column(ForeignKey("vouchers.id"))
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"))
+    cost_centre_id: Mapped[str | None] = mapped_column(ForeignKey("cost_centres.id"), nullable=True)
     debit: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0)
     credit: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=0)
 

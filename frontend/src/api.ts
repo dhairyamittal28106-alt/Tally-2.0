@@ -9,6 +9,7 @@ export type Account = {
   credit: string;
   balance: string;
 };
+export type CostCentre = { id: string; name: string; active: boolean };
 export type Voucher = {
   id: string;
   number: string;

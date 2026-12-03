@@ -9,6 +9,7 @@ from .models import (
     Account,
     Audit,
     Company,
+    CostCentre,
     Entry,
     Invoice,
     InvoiceAdjustment,
@@ -98,6 +99,16 @@ def validate_lines(db, user, lines):
     debit, credit = ZERO, ZERO
     for line in lines:
         account(db, user, line.account_id)
+        if line.cost_centre_id:
+            centre = db.scalar(
+                select(CostCentre).where(
+                    CostCentre.id == line.cost_centre_id,
+                    CostCentre.company_id == user.company_id,
+                    CostCentre.active.is_(True),
+                )
+            )
+            if not centre:
+                fail("Cost centre not found in this company.", 404)
         if (line.debit > 0) == (line.credit > 0):
             fail(
                 "Each line must have either a debit or a credit, never both or neither."
@@ -137,8 +148,8 @@ def post_voucher(
         )
     )
     if existing:
-        previous = sorted((x.account_id, x.debit, x.credit) for x in existing.lines)
-        incoming = sorted((x.account_id, x.debit, x.credit) for x in payload.lines)
+        previous = sorted((x.account_id, x.cost_centre_id, x.debit, x.credit) for x in existing.lines)
+        incoming = sorted((x.account_id, x.cost_centre_id, x.debit, x.credit) for x in payload.lines)
         if (
             previous != incoming
             or existing.date != payload.date
@@ -169,6 +180,7 @@ def post_voucher(
             Entry(
                 voucher_id=voucher.id,
                 account_id=line.account_id,
+                cost_centre_id=line.cost_centre_id,
                 debit=line.debit,
                 credit=line.credit,
             )
@@ -823,6 +835,7 @@ def serialize_voucher(db, user, voucher):
             {
                 "account_id": x.account_id,
                 "account": names.get(x.account_id),
+                "cost_centre_id": x.cost_centre_id,
                 "debit": str(x.debit),
                 "credit": str(x.credit),
             }

@@ -21,6 +21,7 @@ import {
   api,
   post,
   type Account,
+  type CostCentre,
   type Dashboard,
   type Identity,
   type Invoice,
@@ -63,6 +64,7 @@ export default function App() {
   const [initializing, setInitializing] = useState(true);
   const [page, setPage] = useState("Overview");
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [costCentres, setCostCentres] = useState<CostCentre[]>([]);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -97,7 +99,7 @@ export default function App() {
     if (!identity) return;
     setError("");
     try {
-      const [a, v, i, d, me, stock, orders] = await Promise.all([
+      const [a, v, i, d, me, stock, orders, centres] = await Promise.all([
         api<Account[]>("/accounts"),
         api<Voucher[]>("/vouchers"),
         api<Invoice[]>("/invoices"),
@@ -105,6 +107,7 @@ export default function App() {
         api<Identity>("/me"),
         api<Inventory>("/inventory"),
         api<PurchaseOrder[]>("/purchase-orders"),
+        api<CostCentre[]>("/cost-centres"),
       ]);
       setAccounts(a);
       setVouchers(v);
@@ -113,6 +116,7 @@ export default function App() {
       setIdentity(me);
       setInventory(stock);
       setPurchaseOrders(orders);
+      setCostCentres(centres);
     } catch (e) {
       setError((e as Error).message);
       if ((e as { status: number }).status === 401) setIdentity(null);
@@ -407,6 +411,7 @@ export default function App() {
       {modal === "voucher" && (
         <VoucherForm
           accounts={accounts}
+          costCentres={costCentres}
           onClose={() => setModal("")}
           onSaved={saved}
         />

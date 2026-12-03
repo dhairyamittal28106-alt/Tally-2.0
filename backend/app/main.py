@@ -73,6 +73,7 @@ from .models import (
     Audit,
     ChatMessage,
     Company,
+    CostCentre,
     Draft,
     Entry,
     Invoice,
@@ -104,6 +105,7 @@ from .schemas import (
     BatchSettleInput,
     ChatInput,
     CompanySettingsInput,
+    CostCentreInput,
     InvoiceInput,
     InvoiceAdjustmentInput,
     LockInput,
@@ -271,6 +273,32 @@ def me(user=Depends(current_user), db=Depends(get_db)):
 @app.get("/api/accounts")
 def accounts(user=Depends(current_user), db=Depends(get_db)):
     return balances(db, user)
+
+
+@app.get("/api/cost-centres")
+def cost_centres(user=Depends(current_user), db=Depends(get_db)):
+    return [
+        {"id": row.id, "name": row.name, "active": row.active}
+        for row in db.scalars(
+            select(CostCentre)
+            .where(CostCentre.company_id == user.company_id)
+            .order_by(CostCentre.name)
+        )
+    ]
+
+
+@app.post("/api/cost-centres")
+def create_cost_centre(
+    payload: CostCentreInput,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    write_access(user)
+    centre = CostCentre(company_id=user.company_id, name=payload.name.strip())
+    db.add(centre)
+    audit(db, user, "Cost centre created", centre.name)
+    db.commit()
+    return {"id": centre.id, "name": centre.name, "active": centre.active}
 
 
 @app.post("/api/accounts")
@@ -1168,6 +1196,9 @@ def settings(user=Depends(current_user), db=Depends(get_db)):
     users = db.scalars(
         select(User).where(User.company_id == user.company_id).order_by(User.name)
     )
+    centres = db.scalars(
+        select(CostCentre).where(CostCentre.company_id == user.company_id).order_by(CostCentre.name)
+    )
     usage = db.execute(
         select(
             func.coalesce(func.sum(Usage.input_tokens), 0),
@@ -1186,6 +1217,7 @@ def settings(user=Depends(current_user), db=Depends(get_db)):
             }
             for x in users
         ],
+        "cost_centres": [{"id": x.id, "name": x.name, "active": x.active} for x in centres],
         "input_tokens": usage[0],
         "output_tokens": usage[1],
         "token_limit": int(os.getenv("AI_TOKEN_LIMIT", "1000000")),

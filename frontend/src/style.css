@@ -1161,6 +1161,10 @@ tfoot td {
   grid-template-columns: minmax(150px, 1fr) 110px 110px 30px;
   gap: 10px;
 }
+.entry-head:has(+ .entry-line.has-cost-centre),
+.entry-line.has-cost-centre {
+  grid-template-columns: minmax(130px, 1fr) minmax(110px, 0.8fr) 110px 110px 30px;
+}
 .entry-head,
 .item-head {
   font-size: 10px;
@@ -1186,6 +1190,17 @@ tfoot td {
   gap: 10px;
   padding: 18px 40px 18px 0;
   border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.simple-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.simple-list li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
 .entry-total strong {

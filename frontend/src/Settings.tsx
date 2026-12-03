@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Download, KeyRound, ShieldCheck, Users } from "lucide-react";
-import { api, post, today, type Identity } from "./api";
+import { api, post, today, type CostCentre, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
 type SettingsData = Identity & {
@@ -8,6 +8,7 @@ type SettingsData = Identity & {
   input_tokens: number;
   output_tokens: number;
   token_limit: number;
+  cost_centres: CostCentre[];
 };
 
 export default function Settings({
@@ -30,6 +31,7 @@ export default function Settings({
   );
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [costCentreName, setCostCentreName] = useState("");
   async function load() {
     const value = await api<SettingsData>("/settings");
     setData(value);
@@ -123,6 +125,22 @@ export default function Settings({
       setBusy(false);
     }
   }
+  async function createCostCentre(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await post("/cost-centres", { name: costCentreName });
+      setCostCentreName("");
+      await load();
+      setSuccess("Cost centre created. It is now available on voucher lines.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <div className="page-heading">
@@ -144,6 +162,18 @@ export default function Settings({
         <Loading />
       ) : (
         <div className="settings-grid">
+          <section className="panel settings-card">
+            <h2>Cost centres</h2>
+            <p className="muted">Track income and expenses by project, department, branch, or client.</p>
+            <form onSubmit={createCostCentre}>
+              <label>
+                New cost centre
+                <input value={costCentreName} onChange={(event) => setCostCentreName(event.target.value)} minLength={2} maxLength={120} placeholder="IIT Bombay Project" required />
+              </label>
+              <button className="primary" disabled={busy}>Create cost centre</button>
+            </form>
+            {data.cost_centres.length > 0 && <ul className="simple-list">{data.cost_centres.map((centre) => <li key={centre.id}>{centre.name}</li>)}</ul>}
+          </section>
           <section className="panel settings-card">
             <h2>
               <KeyRound size={19} /> Sign-in security

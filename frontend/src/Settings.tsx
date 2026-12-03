@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Download, KeyRound, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Download, KeyRound, ShieldCheck, Users } from "lucide-react";
 import { api, post, today, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
@@ -241,7 +241,7 @@ export default function Settings({
           </section>
           <section className="panel settings-card">
             <h2>
-              <Sparkles size={19} /> Assistant connection
+              <img className="brand-symbol small" src="/audit-logo.png" alt="" /> Assistant connection
             </h2>
             <Status
               value={data.assistant_mode === "cloud" ? "Connected" : "Local"}

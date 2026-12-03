@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, FileUp, Mic, Sparkles, X } from "lucide-react";
+import { ArrowUp, Check, FileUp, Mic, X } from "lucide-react";
 import {
   api,
   currency,
@@ -168,8 +168,8 @@ export default function Assistant({
     <aside className="assistant-panel" aria-label="Audit assistant">
       <div className="assistant-head">
         <div className="assistant-title">
-          <div className="spark-icon">
-            <Sparkles size={20} />
+          <div className="brand-symbol-wrap">
+            <img className="brand-symbol" src="/audit-logo.png" alt="" />
           </div>
           <div>
             <strong>Ask Audit</strong>
@@ -190,7 +190,7 @@ export default function Assistant({
         {!messages.length && (
           <div className="assistant-welcome">
             <div className="assistant-orb">
-              <Sparkles size={28} />
+              <img className="brand-symbol" src="/audit-logo.png" alt="" />
             </div>
             <h2>
               A little clarity.

@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   ArrowRight,
   Plus,
-  Sparkles,
   Wallet,
   TrendingUp,
   Receipt,
@@ -93,8 +92,8 @@ export default function Overview({
         ))}
       </div>
       <section className="assistant-banner">
-        <div className="spark-icon">
-          <Sparkles size={22} />
+        <div className="brand-symbol-wrap">
+          <img className="brand-symbol" src="/audit-logo.png" alt="" />
         </div>
         <div>
           <h3>Your books have answers. Just ask.</h3>

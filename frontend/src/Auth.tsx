@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { post, type Identity } from "./api";
 import { ErrorBox } from "./ui";
 
@@ -58,7 +58,7 @@ export default function Auth({
               <ShieldCheck size={17} /> Every entry, traceable
             </span>
             <span>
-              <Sparkles size={17} /> Built for both ways of working
+              <img className="brand-symbol small" src="/audit-logo.png" alt="" /> Built for both ways of working
             </span>
           </div>
         </div>

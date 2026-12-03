@@ -606,7 +606,7 @@ nav button.active i {
   padding: 17px 20px;
   margin-bottom: 23px;
 }
-.spark-icon {
+.brand-symbol-wrap {
   height: 38px;
   width: 38px;
   flex: none;
@@ -616,6 +616,17 @@ nav button.active i {
   background: #f1e9d9;
   border: 1px solid #e9dec6;
   border-radius: 9px;
+}
+.brand-symbol {
+  width: 25px;
+  height: 25px;
+  object-fit: contain;
+  display: inline-block;
+  vertical-align: middle;
+}
+.brand-symbol.small {
+  width: 18px;
+  height: 18px;
 }
 .assistant-banner h3 {
   font-size: 12px;
@@ -1733,7 +1744,7 @@ dd {
   color: #94a0ae;
   margin-top: 4px;
 }
-.assistant-head .spark-icon {
+.assistant-head .brand-symbol-wrap {
   height: 34px;
   width: 34px;
 }
@@ -1753,8 +1764,11 @@ dd {
   background: linear-gradient(135deg, #f7efe0, #e8eff7);
   border: 1px solid #ece7db;
   border-radius: 15px;
-  color: #a88b54;
   margin-bottom: 24px;
+}
+.assistant-orb .brand-symbol {
+  width: 38px;
+  height: 38px;
 }
 .assistant-welcome h2 {
   font-size: 25px;
@@ -2195,7 +2209,7 @@ dd {
     font-size: 10px;
     gap: 4px;
   }
-  .assistant-banner .spark-icon {
+  .assistant-banner .brand-symbol-wrap {
     height: 31px;
     width: 31px;
   }

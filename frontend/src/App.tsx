@@ -11,7 +11,6 @@ import {
   Plus,
   Settings as SettingsIcon,
   ShoppingBag,
-  Sparkles,
   X,
   ChartNoAxesCombined,
   Building2,
@@ -214,7 +213,7 @@ export default function App() {
           className={`assistant-nav ${assistant ? "selected" : ""}`}
           onClick={() => ask()}
         >
-          <Sparkles size={18} /> Ask Audit <span>AI</span>
+          <img className="brand-symbol" src="/audit-logo.png" alt="" /> Ask Audit <span>AI</span>
         </button>
         <div className="sidebar-bottom">
           <span className="nav-label">MANAGE</span>
@@ -282,7 +281,7 @@ export default function App() {
               ).slice(-2)}
             </span>
             <button className="topbar-ai" onClick={() => ask()}>
-              <Sparkles size={16} /> Ask Audit
+              <img className="brand-symbol small" src="/audit-logo.png" alt="" /> Ask Audit
             </button>
           </div>
         </header>
@@ -508,7 +507,7 @@ export default function App() {
                 ask("Show account balances");
               }}
             >
-              <Sparkles size={16} /> Try the assistant
+              <img className="brand-symbol small" src="/audit-logo.png" alt="" /> Try the assistant
             </button>
           </div>
         </Modal>

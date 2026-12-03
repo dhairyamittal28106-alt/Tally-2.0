@@ -484,6 +484,28 @@ export function Invoices({
     (sum, x) => sum + Number(x.outstanding),
     0,
   );
+  function downloadInvoices() {
+    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const rows = [
+      ["Number", "Party", "Date", "Due date", "Status", "Total", "Outstanding"],
+      ...filtered.map((item) => [
+        item.number,
+        item.party,
+        item.date,
+        item.due_date,
+        item.status,
+        item.total,
+        item.outstanding,
+      ]),
+    ];
+    const content = rows.map((row) => row.map((value) => escape(String(value))).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([content], { type: "text/csv" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `audit-${sale ? "sales-invoices" : "purchase-bills"}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
   return (
     <>
       <div className="page-heading">
@@ -500,8 +522,12 @@ export function Invoices({
               : "Record supplier bills and manage your payables."}
           </p>
         </div>
-        {canWrite && (
-          <div className="inventory-actions">
+        <div className="inventory-actions">
+          <button className="secondary" onClick={downloadInvoices} disabled={!filtered.length}>
+            <Download size={16} /> Export CSV
+          </button>
+          {canWrite && (
+            <>
             {outstanding > 0 && (
               <button className="secondary" onClick={onBatchSettle}>
                 {sale ? "Receive multiple" : "Pay multiple"}
@@ -510,8 +536,9 @@ export function Invoices({
             <button className="primary" onClick={onCreate}>
               <Plus size={17} /> {sale ? "New invoice" : "New purchase bill"}
             </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
       <div className="mini-metrics">
         <div>

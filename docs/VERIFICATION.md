@@ -49,3 +49,5 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - Browser checks were interactive; a checked-in automated Playwright suite remains future work.
 
 The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account and product editing verification, reorder and assistant product-update verification products, a two-variant inventory example with a sale, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.
+
+On 3 December 2026, 25 backend tests passed against PostgreSQL, including a fresh upgrade to migration 0014 and a supplier delivery split between assistant approval and manual billing. Duplicate approval left stock unchanged and a stale draft was rejected. The frontend built successfully. A backup of the local development database restored with 23 invoices and balanced journals. The new delivery command was exercised through the chat API. Live provider, microphone and browser approval checks are still outstanding.

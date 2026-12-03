@@ -81,7 +81,9 @@ from .reconciliation import (
     reconciliation_view,
     validate_statement_entry,
 )
-from .purchasing import create_purchase_order, validate_purchase_order
+from pydantic import ValidationError
+
+from .purchasing import create_bill_from_purchase_order, create_purchase_order, delivery_lines, validate_purchase_order
 from .schemas import (
     BatchSettleInput,
     InvoiceAdjustmentInput,
@@ -90,6 +92,7 @@ from .schemas import (
     ProductUpdateDraftInput,
     ProductUpdateInput,
     PurchaseOrderInput,
+    DeliveryDraftInput,
     StockInput,
     RecordStatementInput,
     StatementEntryDraftInput,
@@ -457,6 +460,25 @@ def prepare(db, user, action, arguments):
             "updated": next_values,
             "changes": changes,
         }
+    elif action == "delivery":
+        parsed = DeliveryDraftInput.model_validate(arguments)
+        order = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.company_id == user.company_id,
+            PurchaseOrder.number == parsed.order_number.strip().upper(),
+        ))
+        if not order:
+            fail("Purchase order not found.", 404)
+        _, items = delivery_lines(db, user, order, parsed)
+        preview, subtotal, tax = invoice_values(InvoiceInput(
+            kind="purchase", party_id=order.supplier_id, date=parsed.date,
+            due_date=parsed.due_date, request_key=parsed.request_key, items=items,
+        ))
+        delivery_payload = {
+            **parsed.model_dump(mode="json"), "order_id": order.id,
+            "expected": order.billed_quantities, "preview": preview,
+            "supplier": account(db, user, order.supplier_id).name,
+            "total": str(subtotal + tax),
+        }
     elif action == "purchase_order":
         parsed = PurchaseOrderInput.model_validate(arguments)
         supplier, items, subtotal, tax = validate_purchase_order(db, user, parsed)
@@ -559,7 +581,9 @@ def prepare(db, user, action, arguments):
         )
     else:
         fail("Unsupported draft action.")
-    if action == "product_update":
+    if action == "delivery":
+        draft_payload = delivery_payload
+    elif action == "product_update":
         draft_payload = product_update_payload
     elif action == "purchase_order":
         draft_payload = purchase_order_payload
@@ -647,6 +671,11 @@ def confirm(db, user, draft_id):
             ProductUpdateInput.model_validate(draft.payload["updated"]),
             expected=draft.payload["before"],
         )
+    elif draft.action == "delivery":
+        result = create_bill_from_purchase_order(
+            db, user, draft.payload["order_id"], DeliveryDraftInput.model_validate(draft.payload),
+            source="assistant", expected=draft.payload["expected"],
+        )
     elif draft.action == "purchase_order":
         result = create_purchase_order(
             db,
@@ -698,6 +727,16 @@ def tool_schema(model):
 
 
 TOOLS = [
+    {
+        "name": "purchase_order_lines",
+        "description": "Look up an exact purchase order before billing a delivery. Ask for the order number if missing.",
+        "input_schema": {"type": "object", "properties": {"number": {"type": "string"}}, "required": ["number"]},
+    },
+    {
+        "name": "prepare_delivery",
+        "description": "Draft a bill for delivered quantities on an existing purchase order. Look up purchase_order_lines first. Ask for unclear quantities, line, bill date or due date. User approval posts the bill.",
+        "input_schema": tool_schema(DeliveryDraftInput),
+    },
     {
         "name": "search_accounts",
         "description": "Search company accounts and their current balances. Use IDs returned here, never invent IDs.",
@@ -886,6 +925,18 @@ def cash_flow_result(db, user, start=None, end=None):
 
 
 def execute_tool(db, user, name, arguments):
+    if name == "purchase_order_lines":
+        order = db.scalar(select(PurchaseOrder).where(
+            PurchaseOrder.company_id == user.company_id, PurchaseOrder.number == str(arguments.get("number", "")).strip().upper(),
+        ))
+        if not order:
+            return {"order": None}
+        return {"number": order.number, "status": order.status, "supplier": account(db, user, order.supplier_id).name,
+                "items": [{**item, "item_index": i, "remaining": str(Decimal(item["quantity"]) - Decimal(order.billed_quantities[i]))}
+                          for i, item in enumerate(order.items)]}
+    if name == "prepare_delivery":
+        return {"draft": prepare(db, user, "delivery", arguments)}
+
     if name == "search_accounts":
         query = str(arguments.get("query", "")).lower()
         return {
@@ -992,6 +1043,14 @@ def execute_tool(db, user, name, arguments):
 def local_reply(db, user, message):
     lower = message.lower().strip()
     prefix = "Local command mode · no AI model connected.\n\n"
+    delivery = re.fullmatch(r"receive ([0-9]+(?:[.][0-9]+)?) on (po-[a-z0-9]+) line ([0-9]+) due ([0-9]{4}-[0-9]{2}-[0-9]{2})", lower)
+    if delivery:
+        quantity, number, line, due = delivery.groups()
+        draft = prepare(db, user, "delivery", {
+            "order_number": number.upper(), "date": str(date.today()), "due_date": due,
+            "items": [{"item_index": int(line) - 1, "quantity": quantity}],
+        })
+        return prefix + "Review the delivery quantities and supplier bill below.", None, draft["id"]
     reversal_match = re.fullmatch(
         r"reverse(?: voucher)?\s+([a-z0-9-]+)(?:\s+on\s+(\d{4}-\d{2}-\d{2}))?[.!]?",
         lower,
@@ -1424,7 +1483,10 @@ def respond(db, user, message):
                 502,
             )
     else:
-        text, data, draft_id = local_reply(db, user, message)
+        try:
+            text, data, draft_id = local_reply(db, user, message)
+        except ValidationError:
+            fail("Check the dates, quantities and line numbers in your command.")
     db.add(
         ChatMessage(
             company_id=user.company_id, user_id=user.id, role="user", text=message

@@ -1,0 +1,23 @@
+name: Audit release checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  clean-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: ephemeral_check_database
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - name: Check packaged app
+        run: |
+          curl --retry 30 --retry-delay 2 --retry-all-errors --fail http://127.0.0.1:8000/api/health
+          curl --fail http://127.0.0.1:8000/ | grep -q 'id="root"'
+      - name: Verify accounting and assistant workflows
+        run: docker compose exec -T -w /app/backend app python -m pytest tests -q
+      - if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down --volumes

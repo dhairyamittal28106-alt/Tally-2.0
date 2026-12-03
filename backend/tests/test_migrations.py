@@ -22,9 +22,9 @@ def test_fresh_database_migrations():
             command.upgrade(config, "head")
             assert (
                 connection.scalar(text("SELECT version_num FROM alembic_version"))
-                == "0002"
+                == "0014"
             )
-            assert {"companies", "entries", "invoices", "drafts", "users"} <= set(
+            assert {"companies", "entries", "invoices", "drafts", "users", "purchase_order_bills"} <= set(
                 inspect(connection).get_table_names()
             )
             names = {

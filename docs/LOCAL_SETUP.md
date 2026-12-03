@@ -130,3 +130,15 @@ The app binds to localhost port 8000. PostgreSQL is private to the Compose netwo
 - Owners can change a team member between accountant and viewer, revoke access, and restore access. Revoking access invalidates all of that member's sessions; owner accounts cannot be demoted or revoked here. Self-service password reset, MFA, invitation email, and account recovery are not implemented.
 - Cloud provider calls and browser microphone transcription need live credentials/permissions for full verification. Provider protocol behavior is tested with simulated responses.
 - This is a local development release, not a production accounting service. Production work includes backup/restore verification, deployment security, accounting review, performance testing, and jurisdiction-specific validation.
+
+## Supplier delivery approval and recovery
+
+In Purchases, select an open order and enter the quantities received. In Assistant, local mode accepts `Receive 1 on PO-12345678 line 1 due 2026-12-31`. Substitute the order number, line (starting at 1), quantity and due date. The bill date is today. Cloud mode can look up an exact order and propose multiple delivered lines. Review the supplier, quantities, rates and payable before confirming. If someone bills the order meanwhile, prepare a fresh draft.
+
+To exercise recovery on a PostgreSQL installation, run the following from the project root with the app offline or online. The database role needs permission to create a temporary database. Supply a new archive filename in a private directory. Keep the archive protected like the original database, since it contains financial and authentication records.
+
+```powershell
+.\.venv\Scripts\python scripts/verify_backup.py work/audit-backup.dump --pg-bin "C:/Program Files/PostgreSQL/18/bin"
+```
+
+The command retains the backup, restores it into a newly generated database, checks the migration revision and journal balances, and removes the temporary database. The backup covers the configured database. Store deployment credentials and configuration separately.

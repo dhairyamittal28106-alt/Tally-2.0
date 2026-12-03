@@ -156,7 +156,38 @@ def list_purchase_orders(db, user):
     return [purchase_order_view(db, user, order) for order in rows]
 
 
-def create_bill_from_purchase_order(db, user, order_id, payload: PurchaseOrderBillInput):
+def delivery_lines(db, user, order, payload):
+    if order.status not in ("open", "partially_billed"):
+        fail("Only open or partially billed purchase orders can be billed.", 409)
+    if payload.date < order.order_date:
+        fail("Bill date cannot be before the purchase order date.")
+    if payload.due_date < payload.date:
+        fail("Due date cannot be before the bill date.")
+    validate_date(db, user, payload.date)
+    quantities = [Decimal("0")] * len(order.items)
+    for line in payload.items:
+        if line.item_index >= len(order.items):
+            fail("Select a valid purchase order line.")
+        if quantities[line.item_index] != 0:
+            fail("Each purchase order line can appear only once per bill.")
+        quantity = line.quantity
+        remaining = Decimal(order.items[line.item_index]["quantity"]) - Decimal(
+            (order.billed_quantities or ["0"] * len(order.items))[line.item_index]
+        )
+        if quantity > remaining:
+            fail("Bill quantity cannot exceed the remaining quantity on the order.")
+        quantities[line.item_index] = quantity
+    items = [
+        ItemInput.model_validate({**item, "quantity": str(quantities[index])})
+        for index, item in enumerate(order.items)
+        if quantities[index] > 0
+    ]
+    if not items:
+        fail("Enter a quantity for at least one purchase order line.")
+    return quantities, items
+
+
+def create_bill_from_purchase_order(db, user, order_id, payload: PurchaseOrderBillInput, source="manual", expected=None):
     write_access(user)
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
@@ -199,13 +230,6 @@ def create_bill_from_purchase_order(db, user, order_id, payload: PurchaseOrderBi
     )
     if not order:
         fail("Purchase order not found.", 404)
-    if order.status not in ("open", "partially_billed"):
-        fail("Only open or partially billed purchase orders can be billed.", 409)
-    if payload.date < order.order_date:
-        fail("Bill date cannot be before the purchase order date.")
-    if payload.due_date < payload.date:
-        fail("Due date cannot be before the bill date.")
-    validate_date(db, user, payload.date)
     if db.scalar(
         select(Voucher.id).where(
             Voucher.company_id == user.company_id,
@@ -213,26 +237,9 @@ def create_bill_from_purchase_order(db, user, order_id, payload: PurchaseOrderBi
         )
     ):
         fail("This request key has already been used. Start this bill with a new request key.", 409)
-    quantities = [Decimal("0")] * len(order.items)
-    for line in payload.items:
-        if line.item_index >= len(order.items):
-            fail("Select a valid purchase order line.")
-        if quantities[line.item_index] != 0:
-            fail("Each purchase order line can appear only once per bill.")
-        quantity = line.quantity
-        remaining = Decimal(order.items[line.item_index]["quantity"]) - Decimal(
-            (order.billed_quantities or ["0"] * len(order.items))[line.item_index]
-        )
-        if quantity > remaining:
-            fail("Bill quantity cannot exceed the remaining quantity on the order.")
-        quantities[line.item_index] = quantity
-    items = [
-        ItemInput.model_validate({**item, "quantity": str(quantities[index])})
-        for index, item in enumerate(order.items)
-        if quantities[index] > 0
-    ]
-    if not items:
-        fail("Enter a quantity for at least one purchase order line.")
+    if expected is not None and expected != order.billed_quantities:
+        fail("The order changed. Prepare a new delivery draft.", 409)
+    quantities, items = delivery_lines(db, user, order, payload)
     bill = post_invoice(
         db,
         user,
@@ -244,6 +251,7 @@ def create_bill_from_purchase_order(db, user, order_id, payload: PurchaseOrderBi
             items=items,
             request_key=payload.request_key,
         ),
+        source=source,
     )
     billed_quantities = list(order.billed_quantities or ["0"] * len(order.items))
     for index, quantity in enumerate(quantities):

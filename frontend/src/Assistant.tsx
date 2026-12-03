@@ -323,7 +323,7 @@ function DraftCard({
     debit: string;
     credit: string;
   }[];
-  const items = (payload.items || []) as {
+  const items = (payload.preview || payload.items || []) as {
     description: string;
     quantity: string;
     rate?: string;
@@ -390,6 +390,7 @@ function DraftCard({
             {String(payload.date || payload.reversal_date || payload.statement_date)} Â· {String(payload.kind || draft.action)}
           </span>
         )}
+        {draft.action === "delivery" && <div className="draft-line"><span>Supplier delivery · {String(payload.order_number)}</span><strong>Due {String(payload.due_date)}</strong></div>}
         {draft.action === "product_update" &&
           (payload.changes as { field: string; before: string; after: string }[]).map((change) => (
             <div className="draft-line" key={change.field}>
@@ -608,6 +609,7 @@ function DraftCard({
                   ? "Confirm product update"
                 : draft.action === "purchase_order"
                   ? "Create purchase order"
+                : draft.action === "delivery" ? "Post bill & receive delivery"
                 : draft.action === "settlement"
                   ? payload.kind === "sale"
                     ? "Confirm receipt"

@@ -1102,6 +1102,12 @@ def local_reply(db, user, message):
                 "reversal_date": reversal_date or str(date.today()),
             },
         )
+        return (
+            prefix
+            + f"Reversal draft prepared for {matches[0]['number']}. Review the original entry and reversal effects below. Nothing has been posted.",
+            None,
+            draft["id"],
+        )
     if any(term in lower for term in ("last transaction", "latest transaction", "most recent transaction")):
         data = cash_book(db, user)
         if not data["rows"]:
@@ -1130,12 +1136,6 @@ def local_reply(db, user, message):
             balance=Decimal(row["balance"]),
         )
         return prefix + text, {"transaction": row}, None
-        return (
-            prefix
-            + f"Reversal draft prepared for {matches[0]['number']}. Review the original entry and reversal effects below. Nothing has been posted.",
-            None,
-            draft["id"],
-        )
     product_update_match = re.fullmatch(
         r"(?:set|change|update)\s+(target stock|reorder level|selling price|variant)\s+(?:for\s+)?(?:sku\s+)?([a-z0-9._-]+)\s+to\s+(.+?)\.?",
         message.strip(),

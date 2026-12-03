@@ -60,11 +60,13 @@ Configure these values in the backend `.env` file:
 
 ```dotenv
 OPENROUTER_API_KEY=your-provider-key
-AI_MODEL=openrouter/free
+AI_MODEL=openrouter/auto
 AI_TOKEN_LIMIT=1000000
 ```
 
 Restart the backend after changing them. Use a model identifier available to your provider account. No API key is committed, and no cloud model is selected or billed automatically.
+
+`openrouter/auto` lets OpenRouter select an available model that supports the assistant's tool calls. Pin a specific OpenRouter model only after checking that it supports the Anthropic Messages API and tool use.
 
 The assistant sends cloud requests to OpenRouter's Messages endpoint. Cloud tools can search accounts and vouchers, read financial reports and same-length period comparisons, cash and bank movements, invoice-based cash forecasts, mapped cash-flow statements, outstanding invoices, receivable/payable aging, inventory and reorder suggestions, and bank reconciliation suggestions. It can prepare voucher, voucher-reversal, product-update, tracked customer-return, tracked supplier-return, invoice, purchase-order, multi-invoice settlement, stock-movement, reconciliation-match, or statement-entry drafts. Reversals, purchase orders, product updates, and returns are revalidated when confirmed; invoice postings, stock movements, and invoice adjustment notes use dedicated correction workflows. Posting or matching requires a separate UI confirmation. The five-step cap and token allowance bound usage, but the allowance is not an exact billing cap: an in-flight request or concurrent requests can finish beyond it.
 

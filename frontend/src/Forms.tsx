@@ -166,6 +166,17 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
       prev.map((x) => (x.id === id ? { ...x, [field]: value } : x)),
     );
   }
+  function updateAmount(id: string, side: "debit" | "credit", value: string) {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.id !== id) return line;
+        if (side === "debit") {
+          return { ...line, debit: value, credit: Number(value) > 0 ? "" : line.credit };
+        }
+        return { ...line, credit: value, debit: Number(value) > 0 ? "" : line.debit };
+      }),
+    );
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -217,6 +228,7 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
             placeholder="What is this entry for?"
           />
         </label>
+        <p className="form-note">Each line is either a debit or a credit. Entering one side disables the other automatically.</p>
         <div className="entry-head">
           <span>Account</span>
           <span>Debit (₹)</span>
@@ -244,7 +256,8 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
               min="0"
               step="0.01"
               value={line.debit}
-              onChange={(e) => update(line.id, "debit", e.target.value)}
+              onChange={(e) => updateAmount(line.id, "debit", e.target.value)}
+              disabled={Number(line.credit) > 0}
               placeholder="0.00"
             />
             <input
@@ -253,7 +266,8 @@ export function VoucherForm({ accounts, onClose, onSaved }: Props) {
               min="0"
               step="0.01"
               value={line.credit}
-              onChange={(e) => update(line.id, "credit", e.target.value)}
+              onChange={(e) => updateAmount(line.id, "credit", e.target.value)}
+              disabled={Number(line.debit) > 0}
               placeholder="0.00"
             />
             <button

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { KeyRound, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { Download, KeyRound, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { api, post, today, type Identity } from "./api";
 import { ErrorBox, Loading, Status } from "./ui";
 
@@ -394,6 +394,20 @@ export function Activity({ revision }: { revision: number }) {
       .then(setRows)
       .catch((e) => setError(e.message));
   }, [revision]);
+  function downloadAudit() {
+    if (!rows) return;
+    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const content = [
+      ["Date", "User", "Action", "Details"],
+      ...rows.map((row) => [row.created_at, row.user, row.action, row.detail]),
+    ].map((row) => row.map((value) => escape(String(value))).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([content], { type: "text/csv" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "audit-trail.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
   return (
     <>
       <div className="page-heading">
@@ -404,6 +418,9 @@ export function Activity({ revision }: { revision: number }) {
             Who did what, and when. Latest 200 recorded actions.
           </p>
         </div>
+        <button className="secondary" onClick={downloadAudit} disabled={!rows}>
+          <Download size={16} /> Export CSV
+        </button>
       </div>
       <ErrorBox error={error} />
       {rows ? (

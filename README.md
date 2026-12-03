@@ -26,6 +26,8 @@ Implemented: company onboarding and owner-managed company/financial-year setting
 
 The assistant has a cloud tool-calling adapter with reviewable voucher, voucher-reversal, product-update, customer-return, supplier-return, invoice, purchase-order, stock-movement, reconciliation-match, and statement-entry drafts, bank reconciliation lookups, invoice-based cash forecasts, cash flow statements, exact financial period comparisons, cash and bank book lookups, inventory reorder suggestions, and token tracking. Purchase orders do not post until converted to supplier bills; each bill posts only the delivered quantities, payables, and tracked stock together. Voucher reversals, purchase orders, and product updates are revalidated when confirmed. Return drafts show note values and inventory cost effects, then revalidate before posting. Without a configured provider key and model, it clearly exposes deterministic local commands for reports, balances, outstanding invoices, inventory lookups and reorder suggestions, reconciliation status, cash forecasts, cash flow statements, cash book summaries, month-to-date profit comparisons, exact-number voucher reversal drafts, and target-stock, reorder-level, variant-label, or selling-price updates by exact SKU. Browser voice input and text-PDF extraction are wired into the assistant; scanned PDFs use cloud OCR when configured, with token usage tracked. Live cloud AI and microphone transcription still require external configuration and verification.
 
+The assistant can look up an account ledger over a date range and prepare a supplier bill for a partial delivery. The user reviews the supplier, quantities, prices, due date and bill total, then approves the same posting service used by the Purchases screen.
+
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 
 ```powershell
@@ -293,7 +295,7 @@ Audit/
 └── README.md
 ```
 
-Accounting, invoicing, and reports currently share the accounting module. Inventory and bank reconciliation have dedicated services, and the modules will be split further as their responsibilities grow. Verified native Windows instructions are in [Local setup](docs/LOCAL_SETUP.md); Docker packaging is included but has not been run on the current machine.
+Accounting, invoicing, and reports currently share the accounting module. Inventory and bank reconciliation have dedicated services, and the modules will be split further as their responsibilities grow. Verified native Windows instructions are in [Local setup](docs/LOCAL_SETUP.md); GitHub Actions checks Docker startup, the packaged interface and the backend suite.
 
 ## Development conventions
 

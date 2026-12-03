@@ -46,7 +46,7 @@ Total backend coverage in this verification: **24 passing tests**. A third-party
 - PDF validation and the cloud OCR path are implemented; real-world invoice transcription accuracy has not been benchmarked. Scanned-page OCR requires provider configuration and consumes tracked tokens.
 - Docker deployment was checked in GitHub Actions on 3 December 2026. See the release check below.
 - No load test, concurrent-user benchmark, formal security review, or statutory accounting/tax validation has been completed.
-- Browser checks were interactive; a checked-in automated Playwright suite remains future work.
+- The browser delivery check uses Playwright to onboard a fictional workspace, prepare a delivery via chat, approve it in the UI and verify the linked purchase order. Other browser journeys were checked interactively.
 
 The development database contains fictional demo records, tracked sales-return and supplier-return examples, an operating cash-flow mapping for Rent, account and product editing verification, reorder and assistant product-update verification products, a two-variant inventory example with a sale, and a revoked team-member verification account. Automated tests run in isolated temporary schemas and clean up only those schemas.
 

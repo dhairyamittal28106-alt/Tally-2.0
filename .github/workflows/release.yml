@@ -17,6 +17,10 @@ jobs:
           curl --fail http://127.0.0.1:8000/ | grep -q 'id="root"'
       - name: Verify accounting and assistant workflows
         run: docker compose exec -T -w /app/backend app python -m pytest tests -q
+      - name: Exercise onboarding and delivery approval in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/audit-browser" playwright-core@1.65.2 --no-audit --no-fund
+          AUDIT_BROWSER="$(command -v google-chrome)" NODE_PATH="$RUNNER_TEMP/audit-browser/node_modules" node scripts/browser_delivery.cjs
       - if: failure()
         run: docker compose logs --tail 100
       - if: always()

@@ -52,6 +52,22 @@ def test_auth_required(client):
     assert client.get("/api/accounts").status_code == 401
 
 
+def test_tax_summary_groups_posted_invoice_lines(owner_client):
+    party = customer(owner_client)
+    response = owner_client.post("/api/invoices", json=invoice_payload(party))
+    assert response.status_code == 200, response.text
+    summary = owner_client.get(
+        f"/api/reports/tax-summary?start={date.today()}&end={date.today()}"
+    )
+    assert summary.status_code == 200, summary.text
+    data = summary.json()
+    assert data["invoice_count"] == 1
+    assert any(
+        row["direction"] == "output" and Decimal(row["rate"]) == Decimal("18")
+        for row in data["rows"]
+    )
+
+
 def test_balanced_posting_and_report(owner_client):
     response = owner_client.post("/api/vouchers", json=payment(owner_client))
     assert response.status_code == 200, response.text

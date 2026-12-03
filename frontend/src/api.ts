@@ -192,6 +192,17 @@ export type Report = {
   debits: string;
   credits: string;
 };
+
+export type TaxSummary = {
+  start: string | null;
+  end: string | null;
+  rows: { direction: "input" | "output"; rate: string; taxable: string; tax: string; documents: number }[];
+  output_tax: string;
+  input_tax: string;
+  net_tax: string;
+  invoice_count: number;
+  note: string;
+};
 export type AgingReport = {
   kind: string;
   as_of: string;

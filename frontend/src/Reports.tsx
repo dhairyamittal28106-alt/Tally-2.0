@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashFlowStatement, type CashForecast, type PeriodComparison, type Report } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashFlowStatement, type CashForecast, type PeriodComparison, type Report, type TaxSummary } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -21,6 +21,8 @@ export default function Reports({
   const [cashFlowError, setCashFlowError] = useState("");
   const [cashFlowRevision, setCashFlowRevision] = useState(0);
   const [comparison, setComparison] = useState<PeriodComparison | null>(null);
+  const [taxSummary, setTaxSummary] = useState<TaxSummary | null>(null);
+  const [taxError, setTaxError] = useState("");
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [agingKind, setAgingKind] = useState("sale");
   const [asOf, setAsOf] = useState(today());
@@ -134,6 +136,16 @@ export default function Reports({
       active = false;
     };
   }, [cashFlowRevision, query, revision, tab]);
+  useEffect(() => {
+    if (tab !== "Tax summary") return;
+    let active = true;
+    setTaxSummary(null);
+    setTaxError("");
+    api<TaxSummary>(`/reports/tax-summary?${query}`)
+      .then((value) => { if (active) setTaxSummary(value); })
+      .catch((e) => { if (active) setTaxError(e.message); });
+    return () => { active = false; };
+  }, [query, revision, tab]);
   async function updateCashFlowCategory(accountId: string, category: string) {
     setCashFlowError("");
     try {
@@ -173,7 +185,7 @@ export default function Reports({
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast", "Tax summary"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -388,6 +400,32 @@ export default function Reports({
                       </tfoot>
                     </table>
                   </div>
+                </>
+              )}
+              {tab === "Tax summary" && (
+                <>
+                  <div className="report-title">
+                    <h2>Tax summary</h2>
+                    <span>{start || "Beginning"} — {end || "Latest"}</span>
+                  </div>
+                  <ErrorBox error={taxError} />
+                  {!taxSummary && !taxError ? <Loading /> : taxSummary && (
+                    <>
+                      <div className="mini-metrics aging-metrics">
+                        <div><span>Output tax</span><strong>{currency(taxSummary.output_tax)}</strong></div>
+                        <div><span>Input tax</span><strong>{currency(taxSummary.input_tax)}</strong></div>
+                        <div><span>Net tax position</span><strong>{currency(taxSummary.net_tax)}</strong></div>
+                      </div>
+                      <div className="table-wrap">
+                        <table>
+                          <thead><tr><th>Direction</th><th className="right">Rate</th><th className="right">Taxable value</th><th className="right">Tax</th><th className="right">Lines</th></tr></thead>
+                          <tbody>{taxSummary.rows.map((row) => <tr key={`${row.direction}-${row.rate}`}><td className="capitalize">{row.direction}</td><td className="right">{row.rate}%</td><td className="right">{currency(row.taxable)}</td><td className="right strong">{currency(row.tax)}</td><td className="right">{row.documents}</td></tr>)}</tbody>
+                        </table>
+                        {!taxSummary.rows.length && <p className="muted aging-empty">No tax-bearing invoice lines in this period.</p>}
+                      </div>
+                      <p className="form-note">{taxSummary.note}</p>
+                    </>
+                  )}
                 </>
               )}
               {tab === "Aging" && (

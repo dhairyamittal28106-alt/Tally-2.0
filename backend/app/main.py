@@ -75,6 +75,7 @@ from .models import (
     Company,
     Draft,
     Entry,
+    Invoice,
     LoginSession,
     Product,
     Usage,
@@ -793,6 +794,47 @@ def invoice_aging(
     db=Depends(get_db),
 ):
     return aging_report(db, user, as_of or date.today(), kind)
+
+
+@app.get("/api/reports/tax-summary")
+def reports_tax_summary(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    if start and end and start > end:
+        fail("The report start date must be on or before its end date.")
+    filters = [Invoice.company_id == user.company_id]
+    if start:
+        filters.append(Invoice.date >= start)
+    if end:
+        filters.append(Invoice.date <= end)
+    rows = {}
+    invoices = list(db.scalars(select(Invoice).where(*filters)))
+    for invoice in invoices:
+        direction = "output" if invoice.kind == "sale" else "input"
+        for item in invoice.items or []:
+            rate = Decimal(str(item.get("tax_rate", 0)))
+            tax = Decimal(str(item.get("tax", 0)))
+            key = (direction, rate)
+            bucket = rows.setdefault(key, {"direction": direction, "rate": rate, "taxable": Decimal(0), "tax": Decimal(0), "documents": 0})
+            bucket["taxable"] += Decimal(str(item.get("subtotal", 0)))
+            bucket["tax"] += tax
+            bucket["documents"] += 1
+    result = sorted(rows.values(), key=lambda row: (row["direction"], row["rate"]))
+    output_tax = sum((row["tax"] for row in result if row["direction"] == "output"), Decimal(0))
+    input_tax = sum((row["tax"] for row in result if row["direction"] == "input"), Decimal(0))
+    return {
+        "start": str(start) if start else None,
+        "end": str(end) if end else None,
+        "rows": [{**row, "rate": str(row["rate"]), "taxable": str(row["taxable"]), "tax": str(row["tax"])} for row in result],
+        "output_tax": str(output_tax),
+        "input_tax": str(input_tax),
+        "net_tax": str(output_tax - input_tax),
+        "invoice_count": len(invoices),
+        "note": "Management summary from posted invoice lines. It is not a GST return, e-invoice, or statutory filing.",
+    }
 
 
 @app.get("/api/reports/cash-book")

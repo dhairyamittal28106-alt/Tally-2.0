@@ -217,7 +217,7 @@ export default function Assistant({
             <div className="message-label">
               {message.role === "user" ? "You" : "Audit"}
             </div>
-            <div className="message-text">{message.text}</div>
+            <AssistantText text={message.text} />
             {message.draft && (
               <DraftCard
                 draft={message.draft}
@@ -308,6 +308,35 @@ export default function Assistant({
   );
 }
 
+function AssistantText({ text }: { text: string }) {
+  const blocks = text.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+  return (
+    <div className="message-text assistant-text">
+      {blocks.map((block, index) => {
+        const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
+        const fields = lines.map(parseField);
+        if (fields.length >= 2 && fields.every(Boolean)) {
+          return <table className="assistant-table" key={index}><tbody>{fields.map((field, row) => <tr key={row}><th>{field![0]}</th><td>{field![1]}</td></tr>)}</tbody></table>;
+        }
+        if (lines.length > 1 && lines.every((line) => /^[-*•]\s+/.test(line))) {
+          return <ul key={index}>{lines.map((line, item) => <li key={item}>{cleanInline(line.replace(/^[-*•]\s+/, ""))}</li>)}</ul>;
+        }
+        return <p key={index}>{cleanInline(block)}</p>;
+      })}
+    </div>
+  );
+}
+
+function parseField(line: string): [string, string] | null {
+  const cleaned = line.replace(/^[-*•]\s+/, "").trim();
+  const match = cleaned.match(/^\*{0,2}([^:]{2,60}?)\*{0,2}:\s*(.+)$/);
+  return match ? [cleanInline(match[1]), cleanInline(match[2])] : null;
+}
+
+function cleanInline(value: string) {
+  return value.replace(/\*\*/g, "").replace(/[�]/g, "·");
+}
+
 function DraftCard({
   draft,
   busy,
@@ -390,7 +419,7 @@ function DraftCard({
             {String(payload.date || payload.reversal_date || payload.statement_date)} · {String(payload.kind || draft.action)}
           </span>
         )}
-        {draft.action === "delivery" && <div className="draft-line"><span>Supplier delivery � {String(payload.order_number)}</span><strong>Due {String(payload.due_date)}</strong></div>}
+        {draft.action === "delivery" && <div className="draft-line"><span>Supplier delivery � {String(payload.order_number)}</span><strong>Due {String(payload.due_date)}</strong></div>}
         {draft.action === "product_update" &&
           (payload.changes as { field: string; before: string; after: string }[]).map((change) => (
             <div className="draft-line" key={change.field}>

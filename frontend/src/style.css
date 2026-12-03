@@ -1806,6 +1806,34 @@ dd {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.assistant-text {
+  display: grid;
+  gap: 10px;
+}
+.assistant-text p,
+.assistant-text ul {
+  margin: 0;
+}
+.assistant-text ul {
+  padding-left: 20px;
+}
+.assistant-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.assistant-table th,
+.assistant-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.assistant-table th {
+  width: 38%;
+  color: #536a83;
+  font-weight: 600;
+}
 .message.user .message-text {
   background: #eff3f8;
   padding: 13px;

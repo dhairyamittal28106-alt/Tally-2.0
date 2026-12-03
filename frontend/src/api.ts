@@ -392,8 +392,8 @@ export const compact = (value: string | number) =>
 export const today = () => new Date().toLocaleDateString("en-CA");
 export const displayDate = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
+    day: "2-digit",
+    month: "2-digit",
     year: "numeric",
   });
 export const requestKey = () => crypto.randomUUID();

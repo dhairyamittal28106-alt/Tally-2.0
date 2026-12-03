@@ -837,6 +837,30 @@ def reports_tax_summary(
     }
 
 
+@app.get("/api/reports/tax-summary/export")
+def export_tax_summary(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    data = reports_tax_summary(start, end, user, db)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Direction", "Rate", "Taxable value", "Tax", "Invoice lines"])
+    for row in data["rows"]:
+        writer.writerow([row["direction"], row["rate"], row["taxable"], row["tax"], row["documents"]])
+    writer.writerow([])
+    writer.writerow(["Output tax", data["output_tax"]])
+    writer.writerow(["Input tax", data["input_tax"]])
+    writer.writerow(["Net tax position", data["net_tax"]])
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="audit-tax-summary.csv"'},
+    )
+
+
 @app.get("/api/reports/cash-book")
 def reports_cash_book(
     start: date | None = None,

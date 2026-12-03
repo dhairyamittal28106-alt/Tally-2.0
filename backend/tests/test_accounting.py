@@ -66,6 +66,11 @@ def test_tax_summary_groups_posted_invoice_lines(owner_client):
         row["direction"] == "output" and Decimal(row["rate"]) == Decimal("18")
         for row in data["rows"]
     )
+    exported = owner_client.get(
+        f"/api/reports/tax-summary/export?start={date.today()}&end={date.today()}"
+    )
+    assert exported.status_code == 200
+    assert "Output tax" in exported.text
 
 
 def test_balanced_posting_and_report(owner_client):

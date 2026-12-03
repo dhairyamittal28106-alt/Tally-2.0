@@ -13,7 +13,8 @@ TallyPrime's official capability areas include accounting, inventory, payroll, b
 - [x] Trial balance, profit and loss, balance sheet, ledgers and cash book
 - [x] Cost centres and cost categories on vouchers
 - [x] Cost-centre allocations on voucher lines and cost-centre reports
-- [ ] Budgets, variance reports and spending controls
+- [x] Budgets and variance reports
+- [ ] Spending controls and approval thresholds
 - [ ] Interest calculation on overdue receivables/payables
 - [ ] Multi-currency accounts, exchange rates and realised/unrealised gains
 - [ ] Group companies, branch books and consolidated reports

@@ -958,6 +958,17 @@ def reports_budgets(user=Depends(current_user), db=Depends(get_db)):
     return result
 
 
+@app.get("/api/reports/budgets/export")
+def export_budgets(user=Depends(current_user), db=Depends(get_db)):
+    data = reports_budgets(user, db)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Account", "Period start", "Period end", "Budget", "Actual", "Variance"])
+    for row in data:
+        writer.writerow([row["account"], row["period_start"], row["period_end"], row["budget"], row["actual"], row["variance"]])
+    return StreamingResponse(iter([output.getvalue()]), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="audit-budgets.csv"'})
+
+
 @app.get("/api/reports/cash-book")
 def reports_cash_book(
     start: date | None = None,

@@ -204,6 +204,10 @@ export default function Reports({
           <a className="secondary" href={`/api/reports/tax-summary/export?${query}`}>
             <Download size={16} /> Export tax summary
           </a>
+        ) : tab === "Budgets" ? (
+          <a className="secondary" href="/api/reports/budgets/export">
+            <Download size={16} /> Export budgets
+          </a>
         ) : (
           <a className="secondary" href={`/api/reports/export?${query}`}>
             <Download size={16} /> Export trial balance

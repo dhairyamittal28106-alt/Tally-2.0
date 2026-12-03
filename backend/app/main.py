@@ -889,6 +889,34 @@ def export_tax_summary(
     )
 
 
+@app.get("/api/reports/cost-centres")
+def reports_cost_centres(
+    start: date | None = None,
+    end: date | None = None,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    filters = [Voucher.company_id == user.company_id, Entry.cost_centre_id.is_not(None)]
+    if start:
+        filters.append(Voucher.date >= start)
+    if end:
+        filters.append(Voucher.date <= end)
+    rows = db.execute(
+        select(CostCentre.name, func.coalesce(func.sum(Entry.debit), 0), func.coalesce(func.sum(Entry.credit), 0), func.count(func.distinct(Voucher.id)))
+        .join(Entry, Entry.cost_centre_id == CostCentre.id)
+        .join(Voucher, Voucher.id == Entry.voucher_id)
+        .where(*filters)
+        .group_by(CostCentre.id, CostCentre.name)
+        .order_by(CostCentre.name)
+    ).all()
+    return {
+        "start": str(start) if start else None,
+        "end": str(end) if end else None,
+        "rows": [{"name": name, "debit": str(debit), "credit": str(credit), "net": str(debit - credit), "vouchers": vouchers} for name, debit, credit, vouchers in rows],
+        "note": "Totals include only voucher lines explicitly allocated to a cost centre.",
+    }
+
+
 @app.get("/api/reports/cash-book")
 def reports_cash_book(
     start: date | None = None,

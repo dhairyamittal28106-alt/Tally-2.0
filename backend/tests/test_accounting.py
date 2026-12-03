@@ -73,6 +73,20 @@ def test_tax_summary_groups_posted_invoice_lines(owner_client):
     assert "Output tax" in exported.text
 
 
+def test_cost_centre_report_includes_allocated_voucher(owner_client):
+    centre = owner_client.post("/api/cost-centres", json={"name": "IIT Bombay Project"})
+    assert centre.status_code == 200, centre.text
+    payload = payment(owner_client, "250.00")
+    payload["lines"][0]["cost_centre_id"] = centre.json()["id"]
+    payload["lines"][1]["cost_centre_id"] = centre.json()["id"]
+    assert owner_client.post("/api/vouchers", json=payload).status_code == 200
+    report_response = owner_client.get("/api/reports/cost-centres")
+    assert report_response.status_code == 200
+    row = report_response.json()["rows"][0]
+    assert row["name"] == "IIT Bombay Project"
+    assert row["vouchers"] == 1
+
+
 def test_balanced_posting_and_report(owner_client):
     response = owner_client.post("/api/vouchers", json=payment(owner_client))
     assert response.status_code == 200, response.text

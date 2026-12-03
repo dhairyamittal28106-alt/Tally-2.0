@@ -204,6 +204,12 @@ export type TaxSummary = {
   invoice_count: number;
   note: string;
 };
+export type CostCentreReport = {
+  start: string | null;
+  end: string | null;
+  rows: { name: string; debit: string; credit: string; net: string; vouchers: number }[];
+  note: string;
+};
 export type AgingReport = {
   kind: string;
   as_of: string;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, CheckCircle2 } from "lucide-react";
-import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashFlowStatement, type CashForecast, type PeriodComparison, type Report, type TaxSummary } from "./api";
+import { api, currency, displayDate, today, type Account, type AgingReport, type CashBook, type CashFlowStatement, type CashForecast, type CostCentreReport, type PeriodComparison, type Report, type TaxSummary } from "./api";
 import { ErrorBox, Loading } from "./ui";
 
 export default function Reports({
@@ -23,6 +23,8 @@ export default function Reports({
   const [comparison, setComparison] = useState<PeriodComparison | null>(null);
   const [taxSummary, setTaxSummary] = useState<TaxSummary | null>(null);
   const [taxError, setTaxError] = useState("");
+  const [costCentreReport, setCostCentreReport] = useState<CostCentreReport | null>(null);
+  const [costCentreError, setCostCentreError] = useState("");
   const [compareEnabled, setCompareEnabled] = useState(false);
   const [agingKind, setAgingKind] = useState("sale");
   const [asOf, setAsOf] = useState(today());
@@ -121,6 +123,16 @@ export default function Reports({
     };
   }, [query, revision, tab]);
   useEffect(() => {
+    if (tab !== "Cost centres") return;
+    let active = true;
+    setCostCentreReport(null);
+    setCostCentreError("");
+    api<CostCentreReport>(`/reports/cost-centres?${query}`)
+      .then((value) => { if (active) setCostCentreReport(value); })
+      .catch((e) => { if (active) setCostCentreError(e.message); });
+    return () => { active = false; };
+  }, [query, revision, tab]);
+  useEffect(() => {
     if (tab !== "Cash flow statement") return;
     let active = true;
     setCashFlow(null);
@@ -189,7 +201,7 @@ export default function Reports({
       <section className="panel">
         <div className="report-toolbar">
           <div className="tabs">
-            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast", "Tax summary"].map((x) => (
+            {["Profit & loss", "Balance sheet", "Trial balance", "Aging", "Cash book", "Cash flow statement", "Cash forecast", "Tax summary", "Cost centres"].map((x) => (
               <button
                 className={tab === x ? "active" : ""}
                 key={x}
@@ -428,6 +440,23 @@ export default function Reports({
                         {!taxSummary.rows.length && <p className="muted aging-empty">No tax-bearing invoice lines in this period.</p>}
                       </div>
                       <p className="form-note">{taxSummary.note}</p>
+                    </>
+                  )}
+                </>
+              )}
+              {tab === "Cost centres" && (
+                <>
+                  <div className="report-title"><h2>Cost-centre report</h2><span>{start || "Beginning"} — {end || "Latest"}</span></div>
+                  <ErrorBox error={costCentreError} />
+                  {!costCentreReport && !costCentreError ? <Loading /> : costCentreReport && (
+                    <>
+                      <div className="table-wrap">
+                        <table><thead><tr><th>Cost centre</th><th className="right">Debit</th><th className="right">Credit</th><th className="right">Net</th><th className="right">Vouchers</th></tr></thead>
+                          <tbody>{costCentreReport.rows.map((row) => <tr key={row.name}><td className="strong">{row.name}</td><td className="right">{currency(row.debit)}</td><td className="right">{currency(row.credit)}</td><td className="right strong">{currency(row.net)}</td><td className="right">{row.vouchers}</td></tr>)}</tbody>
+                        </table>
+                        {!costCentreReport.rows.length && <p className="muted aging-empty">No voucher lines have been allocated to a cost centre in this period.</p>}
+                      </div>
+                      <p className="form-note">{costCentreReport.note}</p>
                     </>
                   )}
                 </>

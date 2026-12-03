@@ -314,6 +314,16 @@ function AssistantText({ text }: { text: string }) {
     <div className="message-text assistant-text">
       {blocks.map((block, index) => {
         const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
+        const markdownRows = lines.filter((line) => line.startsWith("|") && line.endsWith("|"));
+        if (markdownRows.length >= 3 && /^\|?\s*:?-{3,}/.test(markdownRows[1])) {
+          const rows = markdownRows.filter((line) => !/^\|?\s*:?-{3,}/.test(line)).map((line) => line.split("|").slice(1, -1).map((cell) => cleanInline(cell.trim())));
+          return (
+            <table className="assistant-table" key={index}>
+              <thead><tr>{rows[0].map((cell, column) => <th key={column}>{cell}</th>)}</tr></thead>
+              <tbody>{rows.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody>
+            </table>
+          );
+        }
         const fields = lines.map(parseField);
         if (fields.length >= 2 && fields.every(Boolean)) {
           return <table className="assistant-table" key={index}><tbody>{fields.map((field, row) => <tr key={row}><th>{field![0]}</th><td>{field![1]}</td></tr>)}</tbody></table>;

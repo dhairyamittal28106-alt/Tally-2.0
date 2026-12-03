@@ -30,6 +30,8 @@ The assistant can look up an account ledger over a date range and prepare a supp
 
 Read [Local setup and current limitations](docs/LOCAL_SETUP.md) for launch commands, the local demo account, configuration, and release boundaries.
 
+Read the [Tally industry-parity checklist](docs/TALLY_PARITY.md) for the complete target surface, current implementation status, and the rules used to verify each future module.
+
 ```powershell
 cd D:\Project
 .\start.ps1

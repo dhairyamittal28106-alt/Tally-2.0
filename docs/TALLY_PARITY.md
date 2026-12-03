@@ -11,8 +11,8 @@ TallyPrime's official capability areas include accounting, inventory, payroll, b
 - [x] Bill-wise receivables/payables, partial and batch settlements
 - [x] Period locks, role permissions, audit trail, idempotent posting
 - [x] Trial balance, profit and loss, balance sheet, ledgers and cash book
-- [ ] Cost centres and cost categories
-- [ ] Cost-centre allocations on vouchers and invoices
+- [x] Cost centres and cost categories on vouchers
+- [x] Cost-centre allocations on voucher lines and cost-centre reports
 - [ ] Budgets, variance reports and spending controls
 - [ ] Interest calculation on overdue receivables/payables
 - [ ] Multi-currency accounts, exchange rates and realised/unrealised gains
